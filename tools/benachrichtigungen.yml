@@ -20,17 +20,27 @@ jobs:
           const cur=JSON.parse(fs.readFileSync('data.json','utf8'));let old={};try{old=JSON.parse(fs.readFileSync('old.json','utf8'))}catch(e){}
           wp.setVapidDetails('https://sven538k.github.io/finanzen/','BF92sPOMUkh7IMZ0Ecpq43OeBGYEC860P7MOFO9q8eJB1jklNmRqtSkiWFLy1lS6Qw1sp7NqywyLLthMWQaKYrs',process.env.VAPID_PRIVATE);
           const seen=new Set([...(old.expenses||[]),...(old.incomes||[])].map(x=>x.id));
+          const oldExp=new Map((old.expenses||[]).map(x=>[x.id,x]));
           const eur=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
-          const neu=[...(cur.expenses||[]).map(x=>({...x,t:'out'})),...(cur.incomes||[]).map(x=>({...x,t:'in'}))].filter(x=>!x.deleted&&!seen.has(x.id));
-          if(!neu.length){console.log('Nichts Neues');process.exit(0)}
           const subs=(cur.subs||[]).filter(s=>!s.deleted&&s.on&&s.sub);
-          const by={};for(const x of neu){const w=x.who||'Jemand';(by[w]=by[w]||[]).push(x)}
-          (async()=>{for(const[who,list]of Object.entries(by)){
-            const line=x=>(x.t==='in'?'+ ':'− ')+eur(x.amount)+' · '+(x.t==='in'?x.source:x.cat)+(x.note?' ('+x.note+')':'');
-            const one=list.length===1,inc=one&&list[0].t==='in';
-            const T={de:one?(inc?'💶 '+who+' hat eine Einnahme eingetragen':'🐼 '+who+' hat was ausgegeben'):'🐼 '+who+' hat '+list.length+' Buchungen eingetragen',
-                     en:one?(inc?'💶 '+who+' added income':'🐼 '+who+' spent something'):'🐼 '+who+' added '+list.length+' entries'};
-            const body=list.map(line).join('\n');
-            for(const s of subs){if(s.who===who)continue;const title=T[s.lang==='en'?'en':'de'];try{await wp.sendNotification(s.sub,JSON.stringify({title,body,tag:'buchung-'+Date.now()}),{TTL:86400});console.log('gesendet an',s.who)}catch(e){console.log('Fehler bei',s.who,e.statusCode)}}
-          }})();
+          const send=async(s,title,body)=>{try{await wp.sendNotification(s.sub,JSON.stringify({title,body,tag:'buchung-'+Date.now()+Math.random()}),{TTL:86400});console.log('gesendet an',s.who)}catch(e){console.log('Fehler bei',s.who,e.statusCode)}};
+          // 1) neue Buchungen (bei aufgeteilten Ausgaben mit Hinweis, wer was zurückgibt)
+          const neu=[...(cur.expenses||[]).map(x=>({...x,t:'out'})),...(cur.incomes||[]).map(x=>({...x,t:'in'}))].filter(x=>!x.deleted&&!seen.has(x.id));
+          // 2) frisch als „zurückgezahlt“ markierte Teilbeträge
+          const paid=(cur.expenses||[]).filter(x=>!x.deleted&&x.split&&x.split.settled&&!(oldExp.get(x.id)?.split?.settled));
+          if(!neu.length&&!paid.length){console.log('Nichts Neues');process.exit(0)}
+          (async()=>{
+            const by={};for(const x of neu){const w=x.who||'Jemand';(by[w]=by[w]||[]).push(x)}
+            for(const[who,list]of Object.entries(by)){
+              const one=list.length===1,inc=one&&list[0].t==='in';
+              const T={de:one?(inc?'💶 '+who+' hat eine Einnahme eingetragen':'🐼 '+who+' hat was ausgegeben'):'🐼 '+who+' hat '+list.length+' Buchungen eingetragen',
+                       en:one?(inc?'💶 '+who+' added income':'🐼 '+who+' spent something'):'🐼 '+who+' added '+list.length+' entries'};
+              for(const s of subs){if(s.who===who)continue;const en=s.lang==='en';
+                const line=x=>(x.t==='in'?'+ ':'− ')+eur(x.split?x.paid:x.amount)+' · '+(x.t==='in'?x.source:x.cat)+(x.note?' ('+x.note+')':'')
+                  +(x.split?(x.split.who===s.who?(en?' · '+eur(x.split.amount)+' of it is yours to pay back':' · davon gibst du '+eur(x.split.amount)+' zurück'):' · ↔ '+eur(x.split.amount)+(en?' from ':' von ')+x.split.who):'');
+                await send(s,T[en?'en':'de'],list.map(line).join('\n'))}}
+            for(const x of paid){const by=x.split.settledBy||'',what=x.note||x.cat;
+              for(const s of subs){if(by&&s.who===by)continue;if(s.who!==x.split.who&&s.who!==x.who)continue;const en=s.lang==='en';
+                await send(s,en?'✓ Paid back':'✓ Zurückgezahlt',en?(by||'Someone')+' marked '+eur(x.split.amount)+' for '+what+' as paid back.':(by||'Jemand')+' hat '+eur(x.split.amount)+' für '+what+' als bezahlt markiert.')}}
+          })();
           JS
