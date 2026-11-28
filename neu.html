@@ -159,6 +159,7 @@ main.vin{animation:vin .32s ease-out}@keyframes vin{from{opacity:0;transform:tra
 .spamt.on{border-color:var(--ac);color:var(--ac)}
 .spx{margin-left:auto;width:30px;height:30px;border-radius:50%;border:0;background:var(--card);color:var(--mu);cursor:pointer}
 .spsum{font-size:12px;color:var(--mu);flex:1 1 140px}
+.spcat{flex:1;min-width:0;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:10px;padding:6px 8px;font-size:13px}
 .amt.dim{opacity:.4;cursor:pointer}
 .owe .owehd{display:flex;justify-content:space-between;gap:10px;font-weight:600;margin:2px 0 4px}.owe .owehd b{color:var(--ac);font-variant-numeric:tabular-nums}
 .owebtn{flex:none;margin-left:4px;padding:7px 10px!important}
@@ -545,6 +546,7 @@ async function setPush(on){
 function updBell(){const b=$('#bell');if(b)b.classList.toggle('off',!pushOn())}
 /* ---------- Englisch ---------- */
 const I18N_EXACT={
+'Kategorie für den Teil:':'Category for this part:',
 '✓ Zurückgezahlt':'✓ Paid back','○ Noch offen – antippen, wenn bezahlt':'○ Still open – tap when paid',
 '↔ Aufteilen':'↔ Split','Gehört davon:':'Part belongs to:','Andere…':'Other…','Hälfte':'Half','Nicht aufteilen':'Don’t split','Wer zahlt zurück?':'Who pays back?',
 'Teilbetrag fehlt':'Split amount missing','Teilbetrag ist größer als der Betrag':'Split amount is larger than the total','↔ Offen':'↔ Open','✓ Bezahlt':'✓ Paid',
@@ -651,6 +653,7 @@ const I18N_EXACT={
 'Version 1.0':'Version 1.0','Sync':'Sync','Token':'Token','OK':'OK','Miete':'Rent','Dispo':'Overdraft','Leasing':'Leasing','Kindergeld':'Child benefit'
 };
 const I18N_RULES=[
+[/^wie oben \((.+)\)$/,(m,a)=>'same as above ('+trCat(a)+')'],
 [/^Du trägst (.+) · (.+) zahlt (.+) zurück$/,'You pay $1 · $2 pays back $3'],[/^(.+) gibt dir noch zurück$/,'$1 still pays you back'],[/^Du gibst (.+) noch zurück$/,'You still pay $1 back'],[/^(.+) gibt (.+) noch zurück$/,'$1 still pays $2 back'],[/^(.+) zahlt zurück$/,'$1 pays back'],
 [/^(\d{2}\.\d{2}\.\d{4}) · (.+) bezahlt$/,'$1 · $2 paid'],[/^(.+ €) bezahlt$/,'$1 paid'],[/ · ↔ (.+) offen$/,' · ↔ $1 open'],
 [/^(\d+) Sachen geplant$/,'$1 things planned'],[/ · (.+) schon gespart$/,' · $1 already saved'],[/^(.+) gespart$/,'$1 saved'],
@@ -809,7 +812,7 @@ function oweCard(){const L=live(data.expenses).filter(e=>e.split&&!e.split.settl
   for(const e of L){const d=e.split.who,c=e.who||'';const key=d+'→'+c;if(!G.has(key))G.set(key,{d,c,items:[]});G.get(key).items.push(e)}
   const head=({d,c})=>me&&c===me?`${esc(d)} gibt dir noch zurück`:me&&d===me?`Du gibst ${esc(c)} noch zurück`:c?`${esc(d)} gibt ${esc(c)} noch zurück`:`${esc(d)} zahlt zurück`;
   return `<section class="card owe"><h2>↔ Offen</h2>${[...G.values()].map(g=>`<div class="owehd"><span>${head(g)}</span><b>${eur(sum(g.items,e=>e.split.amount))}</b></div>
-    ${g.items.sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="row"><div class="ic" style="--icb:${tint(catColor(e.cat))}">${catIcon(e.cat)}</div><div class="mid"><div class="t">${esc(e.note||e.cat)}</div><div class="s">${fmtDate(e.date)} · ${eur(e.paid||e.amount)} bezahlt</div></div><div class="a">${eur(e.split.amount)}</div><button class="btn small ghost owebtn" data-act="settle" data-id="${esc(e.id)}">✓ Bezahlt</button></div>`).join('')}`).join('')}</section>`}
+    ${g.items.sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="row"><div class="ic" style="--icb:${tint(catColor(e.split.cat||e.cat))}">${catIcon(e.split.cat||e.cat)}</div><div class="mid"><div class="t">${esc(e.note||e.split.cat||e.cat)}</div><div class="s">${fmtDate(e.date)}${e.split.cat?' · '+esc(e.split.cat):''} · ${eur(e.paid||e.amount)} bezahlt</div></div><div class="a">${eur(e.split.amount)}</div><button class="btn small ghost owebtn" data-act="settle" data-id="${esc(e.id)}">✓ Bezahlt</button></div>`).join('')}`).join('')}</section>`}
 function budgetCard(c){const B=cats().filter(x=>+x[2]>0);
   if(!B.length)return `<section class="card"><h2>🎯 Budgets</h2><p class="sub" style="margin:0 0 12px">Leg fest, wie viel ihr pro Monat z. B. fürs Essen gehen ausgeben wollt. Jede Ausgabe in der Kategorie wird dann direkt abgezogen.</p><button class="btn" data-act="budgets">Budgets festlegen</button></section>`;
   const tl=B.reduce((s,x)=>s+(+x[2]),0),ts=B.reduce((s,x)=>s+(c.byCat[x[1]]||0),0),cur=curMonth===todayYM();
@@ -850,7 +853,7 @@ function vList(){
   let day='';h+='<section class="card" style="padding-top:6px">';
   for(const e of all){if(e.date!==day){day=e.date;const wd=new Date(day+'T12:00').toLocaleDateString(EN()?'en-GB':'de-DE',{weekday:'long',day:'numeric',month:'long'});h+=`<div class="day">${wd}</div>`}
     if(e._t==='in')h+=row({ic:(inSources().find(s=>s[1]===e.source)||['💰'])[0],t:esc(e.note||e.source),s:esc(e.source)+(e.forMonth&&e.forMonth!==e.date.slice(0,7)?` · eingegangen ${fmtDate(e.date)}`:'')+(e.who?' · '+esc(e.who):''),a:`<span class="pos">+ ${eur(e.amount)}</span>`,act:'editIn',id:e.id});
-    else h+=row({ic:catIcon(e.cat),extra:`style="--icb:${tint(catColor(e.cat))}"`,t:esc(e.note||e.cat),s:esc(e.cat)+(e.who?' · '+esc(e.who):'')+(e.split?` · ↔ ${esc(e.split.who)} ${eur(e.split.amount)} ${e.split.settled?'✓':'offen'}`:''),a:'− '+eur(e.amount)+(e.split?`<small>${eur(e.paid)} bezahlt</small>`:''),act:'editExp',id:e.id})}
+    else h+=row({ic:catIcon(e.cat),extra:`style="--icb:${tint(catColor(e.cat))}"`,t:esc(e.note||e.cat),s:esc(e.cat)+(e.who?' · '+esc(e.who):'')+(e.split?` · ↔ ${esc(e.split.who)} ${eur(e.split.amount)}${e.split.cat?' ('+esc(e.split.cat)+')':''} ${e.split.settled?'✓':'offen'}`:''),a:'− '+eur(e.amount)+(e.split?`<small>${eur(e.paid)} bezahlt</small>`:''),act:'editExp',id:e.id})}
   return h+'</section>'}
 
 function vFix(){
@@ -1027,9 +1030,9 @@ function mountSettings(){
 function entryForm(root,{type='out',id=null,pre={}},onDone){
   const isEdit=!!id;let rec=id?(data[type==='in'?'incomes':'expenses'].find(x=>x.id===id)):null;
   let who=rec?.who||(pre.who&&(!people().length||people().includes(pre.who))?pre.who:'')||cfg.me||people()[0]||'';
-  const st={type,amt:rec?String(rec.paid??rec.amount).replace('.',','):(pre.amt||''),cat:rec?(type==='in'?rec.source:rec.cat):(pre.cat||''),target:'amt',fresh:false};
+  const st={type,amt:rec?String(rec.paid??rec.amount).replace('.',','):(pre.amt||''),cat:rec?(type==='in'?rec.source:rec.cat):(pre.cat||''),target:'amt',fresh:!!(rec||pre.amt)};
   // Aufteilen: ein Teil des Betrags gehört einer anderen Person, die ihn zurückzahlt (zählt nicht in eure Rechnung)
-  const sp=rec?.split?{on:true,who:rec.split.who,amt:String(rec.split.amount).replace('.',','),settled:!!rec.split.settled,settledAt:rec.split.settledAt||'',settledBy:rec.split.settledBy||''}:{on:false,who:'',amt:'',settled:false,settledAt:'',settledBy:''};
+  const sp=rec?.split?{on:true,who:rec.split.who,amt:String(rec.split.amount).replace('.',','),settled:!!rec.split.settled,settledAt:rec.split.settledAt||'',settledBy:rec.split.settledBy||'',cat:rec.split.cat||''}:{on:false,who:'',amt:'',settled:false,settledAt:'',settledBy:'',cat:''};
   const others=()=>members().filter(p=>p&&p!==who);
   const fmtA=n=>String(Math.round(n*100)/100).replace('.',',');
   if(!st.cat&&!pre.pickCat)st.cat=type==='in'?'Gehalt':(ls('fin.lastCat')||cats()[0][1]);
@@ -1051,7 +1054,9 @@ function entryForm(root,{type='out',id=null,pre={}},onDone){
     if(!sp.on){el.innerHTML='<button class="spbtn" data-sp="on" type="button">↔ Aufteilen</button>';return}
     const O=others();if(sp.who&&!O.includes(sp.who))O.push(sp.who);
     el.innerHTML=`<div class="spbox"><div class="sprow"><span class="mini">Gehört davon:</span>${O.map(p=>`<button type="button" class="chip ${p===sp.who?'on':''}" data-spw="${esc(p)}">${esc(p)}</button>`).join('')}<button type="button" class="chip" data-sp="other">Andere…</button><button type="button" class="spx" data-sp="off" aria-label="Nicht aufteilen">✕</button></div>
-      <div class="sprow"><button type="button" class="spamt ${st.target==='split'?'on':''}" data-sp="tgt" id="spAmt"></button><button type="button" class="chip" data-sp="half">Hälfte</button><span class="spsum" id="spSum"></span></div>${rec?.split?`<div class="sprow"><button type="button" class="chip ${sp.settled?'on':''}" data-sp="settle" style="--cc:var(--g1)">${sp.settled?'✓ Zurückgezahlt':'○ Noch offen – antippen, wenn bezahlt'}</button></div>`:''}</div>`};
+      <div class="sprow"><button type="button" class="spamt ${st.target==='split'?'on':''}" data-sp="tgt" id="spAmt"></button><button type="button" class="chip" data-sp="half">Hälfte</button><span class="spsum" id="spSum"></span></div>
+      <div class="sprow"><span class="mini">Kategorie für den Teil:</span><select class="spcat" id="spCat"><option value="">wie oben (${esc(st.cat||'–')})</option>${cats().map(([i,n])=>`<option value="${esc(n)}" ${n===sp.cat?'selected':''}>${i} ${esc(n)}</option>`).join('')}</select></div>${rec?.split?`<div class="sprow"><button type="button" class="chip ${sp.settled?'on':''}" data-sp="settle" style="--cc:var(--g1)">${sp.settled?'✓ Zurückgezahlt':'○ Noch offen – antippen, wenn bezahlt'}</button></div>`:''}</div>`};
+  root.onchange=ev=>{if(ev.target.id==='spCat')sp.cat=ev.target.value};
   const own=()=>{const t=num(st.amt)||0;return sp.on?Math.max(0,t-(num(sp.amt)||0)):t};
   const updB=()=>{const el=$('#bHint');if(!el)return;const b=st.type==='in'?null:budgetInfo(($('#date')?.value||todayISO()).slice(0,7),st.cat,rec?.id);
     if(!b){el.textContent='';el.className='bhint';return}const a=own(),after=b.left-a;
@@ -1060,13 +1065,13 @@ function entryForm(root,{type='out',id=null,pre={}},onDone){
   const upd=()=>{const a=$('#amt');if(a){a.textContent=(st.type==='in'?'+ ':'')+(st.amt||'0')+' €';a.classList.toggle('dim',sp.on&&st.target==='split')}
     const sa=$('#spAmt');if(sa){sa.textContent=(sp.amt||'0')+' €';sa.classList.toggle('on',st.target==='split')}
     const ss=$('#spSum');if(ss)ss.textContent=sp.who?`Du trägst ${eur(own())} · ${sp.who} zahlt ${eur(num(sp.amt)||0)} zurück`:'';updB()};
-  root.onclick=ev=>{if(ev.target.closest('#amt')&&sp.on){st.target='amt';st.fresh=false;upd();return}
+  root.onclick=ev=>{if(ev.target.closest('#amt')){st.target='amt';st.fresh=true;upd();return}
     const b=ev.target.closest('button');if(!b||b.dataset.act)return;
     if(b.dataset.sp){const k=b.dataset.sp;
       if(k==='on'){sp.on=true;sp.who=sp.who||others()[0]||'';sp.amt=fmtA((num(st.amt)||0)/2);st.target='split';st.fresh=true;if(!sp.who){const n=prompt(trStr('Wer zahlt zurück?'));if(!n||!n.trim()){sp.on=false;return}sp.who=n.trim()}}
       else if(k==='off'){sp.on=false;st.target='amt'}
       else if(k==='half'){sp.amt=fmtA((num(st.amt)||0)/2);st.target='split';st.fresh=true}
-      else if(k==='tgt'){st.target='split';st.fresh=false}
+      else if(k==='tgt'){st.target='split';st.fresh=true}
       else if(k==='settle'){sp.settled=!sp.settled;sp.settledAt=sp.settled?now():'';sp.settledBy=sp.settled?(cfg.me||''):''}
       else if(k==='other'){const n=prompt(trStr('Wer zahlt zurück?'));if(n&&n.trim())sp.who=n.trim()}
       drawSplit();upd();return}
@@ -1074,10 +1079,10 @@ function entryForm(root,{type='out',id=null,pre={}},onDone){
     if(b.dataset.ty){const n=st.amt,nt=$('#note').value;st.type=b.dataset.ty;st.cat=st.type==='in'?'Gehalt':(ls('fin.lastCat')||cats()[0][1]);if(!forTouched)st.forMonth=autoFor();draw();st.amt=n;$('#note').value=nt;upd();return}
     if(b.dataset.for){forTouched=true;st.forMonth=b.dataset.for;root.querySelectorAll('[data-for]').forEach(x=>x.classList.toggle('on',x===b));return}
     if(b.dataset.who!=null){who=b.dataset.who;root.querySelectorAll('[data-who]').forEach(x=>x.classList.toggle('on',x===b));if(sp.on&&sp.who===who){sp.who=others()[0]||''}drawSplit();upd();return}
-    if(b.dataset.cat){st.cat=b.dataset.cat;root.querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('on',x===b));updB();
+    if(b.dataset.cat){st.cat=b.dataset.cat;root.querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('on',x===b));updB();if(sp.on){const o=$('#spCat')?.options[0];if(o)o.textContent=`wie oben (${st.cat})`}
       if(st.type==='in'&&!forTouched){st.forMonth=autoFor();root.querySelectorAll('[data-for]').forEach(x=>x.classList.toggle('on',x.dataset.for===st.forMonth))}return}
     if(b.dataset.k){const T=sp.on&&st.target==='split';let a=T?sp.amt:st.amt;const k=b.dataset.k;
-      if(T&&st.fresh){a=k==='⌫'?'':'';st.fresh=false;if(b.dataset.k==='⌫'){sp.amt='';upd();return}}
+      if(st.fresh){st.fresh=false;if(k!=='⌫')a=''}
       if(k==='⌫')a=a.slice(0,-1);else if(k===','){if(!a.includes(','))a=(a||'0')+','}
       else{if(a.includes(',')&&a.split(',')[1].length>=2)return;if(a==='0')a='';if(a.replace(',','').length>=7)return;a+=k}
       if(T)sp.amt=a;else st.amt=a;upd();return}
@@ -1089,7 +1094,7 @@ function entryForm(root,{type='out',id=null,pre={}},onDone){
         if(!sp.who){toast('Wer zahlt zurück?');return}
         if(!(sa>0)){st.target='split';upd();$('#spAmt')?.classList.add('shake');setTimeout(()=>$('#spAmt')?.classList.remove('shake'),350);toast('Teilbetrag fehlt');return}
         if(sa>amount){$('#spAmt')?.classList.add('shake');setTimeout(()=>$('#spAmt')?.classList.remove('shake'),350);toast('Teilbetrag ist größer als der Betrag');return}
-        splitRec={who:sp.who,amount:sa,settled:sp.settled,settledAt:sp.settledAt,settledBy:sp.settledBy}}
+        splitRec={who:sp.who,amount:sa,settled:sp.settled,settledAt:sp.settledAt,settledBy:sp.settledBy,cat:sp.cat&&sp.cat!==st.cat?sp.cat:''}}
       const base={id:rec?.id||pre.newId||uid(),date:$('#date').value||todayISO(),amount:splitRec?Math.round((amount-splitRec.amount)*100)/100:amount,note:$('#note').value.trim(),who,createdAt:rec?.createdAt||now()};
       if(splitRec){base.paid=amount;base.split=splitRec}
       if(st.type==='in'){upsert('incomes',{...base,source:st.cat,forMonth:st.forMonth})}else{ls('fin.lastCat',st.cat);upsert('expenses',{...base,cat:st.cat})}

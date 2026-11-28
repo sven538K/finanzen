@@ -37,9 +37,9 @@ jobs:
                        en:one?(inc?'💶 '+who+' added income':'🐼 '+who+' spent something'):'🐼 '+who+' added '+list.length+' entries'};
               for(const s of subs){if(s.who===who)continue;const en=s.lang==='en';
                 const line=x=>(x.t==='in'?'+ ':'− ')+eur(x.split?x.paid:x.amount)+' · '+(x.t==='in'?x.source:x.cat)+(x.note?' ('+x.note+')':'')
-                  +(x.split?(x.split.who===s.who?(en?' · '+eur(x.split.amount)+' of it is yours to pay back':' · davon gibst du '+eur(x.split.amount)+' zurück'):' · ↔ '+eur(x.split.amount)+(en?' from ':' von ')+x.split.who):'');
+                  +(x.split?(x.split.who===s.who?(en?' · '+eur(x.split.amount)+' of it is yours to pay back':' · davon gibst du '+eur(x.split.amount)+' zurück')+(x.split.cat?' ('+x.split.cat+')':''):' · ↔ '+eur(x.split.amount)+(en?' from ':' von ')+x.split.who):'');
                 await send(s,T[en?'en':'de'],list.map(line).join('\n'))}}
-            for(const x of paid){const by=x.split.settledBy||'',what=x.note||x.cat;
+            for(const x of paid){const by=x.split.settledBy||'',what=x.note||x.split.cat||x.cat;
               for(const s of subs){if(by&&s.who===by)continue;if(s.who!==x.split.who&&s.who!==x.who)continue;const en=s.lang==='en';
                 await send(s,en?'✓ Paid back':'✓ Zurückgezahlt',en?(by||'Someone')+' marked '+eur(x.split.amount)+' for '+what+' as paid back.':(by||'Jemand')+' hat '+eur(x.split.amount)+' für '+what+' als bezahlt markiert.')}}
           })();
