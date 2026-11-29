@@ -119,6 +119,9 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none}.sheet{overscr
 label.f{display:block;font-size:13px;color:var(--mu);margin:0 0 10px}
 label.f input,label.f select,label.f textarea,.inp{display:block;width:100%;margin-top:4px;padding:11px 12px;border:1px solid var(--ln);border-radius:12px;background:var(--bg);font-size:16px;color:var(--tx);font-weight:500}
 ::placeholder{color:var(--mu);opacity:.55;font-weight:400;font-style:italic}
+/* iPhone-Safari: Datumsfelder sonst breiter/höher als andere Felder */
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;min-height:46px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 .missing{border-color:#fa5252!important;box-shadow:0 0 0 3px rgba(250,82,82,.25)}
 .misstxt{color:#fa5252;font-size:13px;font-weight:600;margin:-4px 0 10px}
 textarea{min-height:160px;font-family:ui-monospace,Menlo,monospace!important;font-size:14px!important}
@@ -546,6 +549,7 @@ async function setPush(on){
 function updBell(){const b=$('#bell');if(b)b.classList.toggle('off',!pushOn())}
 /* ---------- Englisch ---------- */
 const I18N_EXACT={
+'Stand vom':'As of',
 'Kategorie für den Teil:':'Category for this part:',
 '✓ Zurückgezahlt':'✓ Paid back','○ Noch offen – antippen, wenn bezahlt':'○ Still open – tap when paid',
 '↔ Aufteilen':'↔ Split','Gehört davon:':'Part belongs to:','Andere…':'Other…','Hälfte':'Half','Nicht aufteilen':'Don’t split','Wer zahlt zurück?':'Who pays back?',
@@ -653,6 +657,7 @@ const I18N_EXACT={
 'Version 1.0':'Version 1.0','Sync':'Sync','Token':'Token','OK':'OK','Miete':'Rent','Dispo':'Overdraft','Leasing':'Leasing','Kindergeld':'Child benefit'
 };
 const I18N_RULES=[
+[/ · Stand (\d\d\.\d\d\.\d{4})/,' · as of $1'],
 [/^wie oben \((.+)\)$/,(m,a)=>'same as above ('+trCat(a)+')'],
 [/^Du trägst (.+) · (.+) zahlt (.+) zurück$/,'You pay $1 · $2 pays back $3'],[/^(.+) gibt dir noch zurück$/,'$1 still pays you back'],[/^Du gibst (.+) noch zurück$/,'You still pay $1 back'],[/^(.+) gibt (.+) noch zurück$/,'$1 still pays $2 back'],[/^(.+) zahlt zurück$/,'$1 pays back'],
 [/^(\d{2}\.\d{2}\.\d{4}) · (.+) bezahlt$/,'$1 · $2 paid'],[/^(.+ €) bezahlt$/,'$1 paid'],[/ · ↔ (.+) offen$/,' · ↔ $1 open'],
@@ -919,7 +924,7 @@ function vTips(){
   const D=live(data.debts);const total=sum(D,d=>d.balance);
   h+=`<section class="card"><h2>Kredite & Dispo${total?' · '+eur(total):''}</h2>${debtSummary(debtTotals())}`;
   h+=D.sort((a,b)=>b.rate-a.rate).map(d=>{const p=payoff(d.balance,d.rate,d.payment);const bal=d.balance==null||d.balance===''?null:+d.balance;
-    return row({ic:/dispo/i.test(d.name)?'💳':'🏦',t:esc(d.name),s:`${String(d.rate).replace('.',',')} % Zins${+d.payment?` · Rate ${eur(d.payment)}`:''}${bal===null?' · Restbetrag eintragen!':p?` · frei ca. ${inMonths(p.months)}`:bal>0?' · Rate deckt Zinsen nicht':''}`,a:bal===null?'?':eur(bal)+(bal>0?`<small>${eur(bal*d.rate/1200)} Zinsen/Monat</small>`:''),act:'editDebt',id:d.id})}).join('')||'<div class="empty">Keine Kredite eingetragen.</div>';
+    return row({ic:/dispo/i.test(d.name)?'💳':'🏦',t:esc(d.name),s:`${String(d.rate).replace('.',',')} % Zins${+d.payment?` · Rate ${eur(d.payment)}`:''}${d.asOf?` · Stand ${fmtDate(d.asOf)}`:''}${bal===null?' · Restbetrag eintragen!':p?` · frei ca. ${inMonths(p.months)}`:bal>0?' · Rate deckt Zinsen nicht':''}`,a:bal===null?'?':eur(bal)+(bal>0?`<small>${eur(bal*d.rate/1200)} Zinsen/Monat</small>`:''),act:'editDebt',id:d.id})}).join('')||'<div class="empty">Keine Kredite eingetragen.</div>';
   h+=`<div style="margin-top:10px"><button class="btn ghost" data-act="editDebt">+ Kredit / Dispo hinzufügen</button></div><p class="mini" style="margin:10px 0 0">Restbeträge ab und zu aktualisieren (steht im Online-Banking). Die Tipps sind Rechenbeispiele, keine Finanzberatung.</p></section>`;
   return h+`<section class="card" style="background:linear-gradient(135deg,#efe9ff,#ffe3ef)"><h2 style="color:#2b2140">🤖 Mit Claude besprechen</h2><p class="sub" style="color:#5c5470;margin:0 0 10px">Kopiert eine Zusammenfassung dieses Monats. In Claude einfügen und fragen: „Wie stehen wir da, was muss besser laufen?“</p><button class="btn" data-act="claude">📋 Stand für Claude kopieren</button></section>`}
 
@@ -1132,17 +1137,18 @@ function openRec(id,pre={}){
     upsert('recurring',{id:r?.id||uid(),name,amount,interval:iv,every:iv==='custom'?every:'',forWhom,start:$('#rStart').value||todayISO(),end:$('#rEnd').value||'',cat:kind==='in'?'Einnahme':$('#rCat').value,kind,note:$('#rNote').value.trim(),who:r?.who||cfg.me||'',createdAt:r?.createdAt||now()});closeSheet();toast('Gespeichert ✓')};
   if(r)$('#rDel').onclick=()=>{if(confirm(`„${r.name}“ löschen?`)){remove('recurring',r.id);closeSheet()}}}
 
-const debtHist=(x,b)=>{const h=(x&&Array.isArray(x.hist)?x.hist:[]).filter(e=>e.m!==todayYM());h.push({m:todayYM(),b});return h.slice(-36)};
+const debtHist=(x,b,date=todayISO())=>{const m=date.slice(0,7);const h=(x&&Array.isArray(x.hist)?x.hist:[]).filter(e=>e.m!==m);h.push({m,b,d:date});return h.sort((a,c)=>a.m.localeCompare(c.m)).slice(-36)};
 function openDebt(id){
   const d=id?data.debts.find(x=>x.id===id):null;const v=d||{name:'',balance:'',rate:'',payment:''};const f=x=>x===''||x==null?'':String(x).replace('.',',');
   openSheet(`<h3>${d?'Kredit bearbeiten':'Neuer Kredit / Dispo'}</h3>
   <label class="f">Name<input id="dName" value="${esc(v.name)}" placeholder="z. B. Dispo, Ratenkredit"></label>
   <div class="two"><label class="f" style="margin:0">Restbetrag (€)<input id="dBal" inputmode="decimal" value="${f(v.balance)}"></label><label class="f" style="margin:0">Zinssatz (%)<input id="dRate" inputmode="decimal" value="${f(v.rate)}"></label></div>
   <label class="f" style="margin-top:10px">Monatliche Rate (€)<input id="dPay" inputmode="decimal" value="${f(v.payment)}" placeholder="0 bei Dispo"></label>
+  <label class="f">Stand vom<input id="dAsOf" type="date" value="${esc(v.asOf||todayISO())}"></label>
   <div class="hint">Die Rate selbst bitte zusätzlich unter „Fixkosten“ eintragen – hier geht’s nur um Restbetrag und Tilgungsplan.</div>
   <div class="btns">${d?'<button class="btn ghost danger" id="dDel">Löschen</button>':''}<button class="btn" id="dSave">Speichern</button></div>`);
   $('#dSave').onclick=()=>{const name=$('#dName').value.trim();if(!name){toast('Name fehlt');return}const bal=$('#dBal').value.trim();
-    upsert('debts',{id:d?.id||uid(),name,balance:bal===''?null:num(bal),rate:num($('#dRate').value),payment:num($('#dPay').value),createdAt:d?.createdAt||now(),hist:bal===''?(d?.hist||[]):debtHist(d,num(bal))});closeSheet()};
+    upsert('debts',{id:d?.id||uid(),name,balance:bal===''?null:num(bal),rate:num($('#dRate').value),payment:num($('#dPay').value),createdAt:d?.createdAt||now(),asOf:$('#dAsOf').value||todayISO(),hist:bal===''?(d?.hist||[]):debtHist(d,num(bal),$('#dAsOf').value||todayISO())});closeSheet()};
   if(d)$('#dDel').onclick=()=>{if(confirm('Löschen?')){remove('debts',d.id);closeSheet()}}}
 
 /* ---------- Aktionen ---------- */
@@ -1219,7 +1225,7 @@ function askCarry(){
   <button class="btn ghost" data-act="carryPick" data-c="carry" data-p="${p}">⤴️ In den ${cn} mitnehmen</button>`)}
 ACT.carryPick=d=>{const p=d.p,a=calc(p).avail;
   upsert('carries',{id:'carry-'+p,month:p,choice:d.c,amount:Math.round(a*100)/100,debtId:d.d||'',who:cfg.me||''});
-  if(d.c==='debt'){const x=data.debts.find(y=>y.id===d.d);if(x){const nb=Math.max(0,Math.round((x.balance-a)*100)/100);upsert('debts',{...x,balance:nb,hist:debtHist(x,nb)});toast(`${esc(x.name)}: Restbetrag jetzt ${eur(Math.max(0,x.balance))} – überweis die ${eur(a)} noch in der Bank!`)}}
+  if(d.c==='debt'){const x=data.debts.find(y=>y.id===d.d);if(x){const nb=Math.max(0,Math.round((x.balance-a)*100)/100);upsert('debts',{...x,balance:nb,asOf:todayISO(),hist:debtHist(x,nb)});toast(`${esc(x.name)}: Restbetrag jetzt ${eur(Math.max(0,x.balance))} – überweis die ${eur(a)} noch in der Bank!`)}}
   else if(d.c==='reserve')toast(`Überweis die ${eur(a)} noch aufs Rücklagen-Konto 🐼`);
   else if(d.c==='carry')toast(`${eur(a)} sind im neuen Monat dabei`);
   closeSheet()};
