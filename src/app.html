@@ -378,9 +378,6 @@ function statusSnap(){const t=todayYM(),o={},r=n=>Math.round(n*100)/100;
   for(const m of[t,ymOf(mi(t)+1)]){if(m<startMonth())continue;const c=calc(m);
     o[m]={hasSal:c.hasSal,avail:r(c.avail),budget:r(c.budget),spent:r(c.spent),over:cats().filter(x=>+x[2]>0&&(c.byCat[x[1]]||0)>+x[2]).map(x=>[x[1],r(c.byCat[x[1]]-x[2])])}}
   return{months:o}}
-/* Zahl auf dem App-Symbol = Euro pro Tag, die diesen Monat noch drin sind */
-function setBadge(){try{if(!('setAppBadge'in navigator))return;const c=calc(todayYM());const pd=c.daysLeft?c.avail/c.daysLeft:c.avail;
-  const p=c.hasSal&&pd>=1&&dailyOn()?navigator.setAppBadge(Math.floor(pd)):navigator.clearAppBadge();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
 function lastWorkday(m){const[y,mo]=m.split('-').map(Number);const d=new Date(y,mo,0);while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()-1);return `${m}-${pad2(d.getDate())}`}
 function salaryDueMonth(){const t=todayISO(),m=t.slice(0,7);if(t>=lastWorkday(m))return ymOf(mi(m)+1);if(+t.slice(8)<=5)return m;return null}
 const hasSalary=m=>live(data.incomes).some(x=>x.source==='Gehalt'&&incMonth(x)===m);
@@ -600,7 +597,7 @@ const I18N_EXACT={
 'Wer bist du auf diesem Gerät?':'Who are you on this phone?','– bitte wählen –':'– please choose –','Weitere Familienmitglieder für Fixkosten (mit Komma)':'Other family members for fixed costs (comma separated)',
 'z. B. Kind':'e.g. Kid','z. B. Anna, Ben':'e.g. Anna, Ben','Damit du bei Fixkosten einstellen kannst, zu wem sie gehören.':'So you can set who a fixed cost belongs to.',
 'Neue Buchungen laufen automatisch auf dich. Beim Eintragen kannst du trotzdem umschalten, z. B. wenn du etwas für die andere Person einträgst.':'New entries are put under your name. You can still switch when adding, e.g. if you enter something for the other person.',
-'🔔 Benachrichtigungen':'🔔 Notifications','☀️ Täglicher Kassensturz':'☀️ Daily money check','Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist. Dazu steht auf dem App-Symbol, wie viel Euro pro Tag ihr noch ausgeben könnt.':'Every morning at 8 Kiko tells you how much is left this month. The app icon also shows how many euros per day you can still spend.','☀️ Kassensturz an':'☀️ Money check on','Kassensturz aus':'Money check off','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
+'🔔 Benachrichtigungen':'🔔 Notifications','☀️ Täglicher Kassensturz':'☀️ Daily money check','Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist.':'Every morning at 8 Kiko tells you how much is left this month.','☀️ Kassensturz an':'☀️ Money check on','Kassensturz aus':'Money check off','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
 'Nur in der App vom Home-Bildschirm möglich (iOS 16.4+).':'Only works in the app from the home screen (iOS 16.4+).',
 'Planung':'Planning','Sparen / Extra-Tilgung pro Monat':'Savings / extra repayment per month','Wird jeden Monat vom frei verfügbaren Geld abgezogen.':'Taken off your free money every month.',
 'Kategorien & Budgets':'Categories & budgets','Eine pro Zeile:':'One per line:','(Budget optional)':'(budget optional)','Kategorien speichern':'Save categories',
@@ -786,7 +783,7 @@ function render(){
   requestAnimationFrame(movePill);
   const lay=view==='home'?homeCols():1;$('#view').classList.toggle('wide',lay>1);
   $('#view').innerHTML=lay>1?`<div class="cols c${lay}"><div class="col">${vHome(lay===3)}</div><div class="col">${vList()}</div>${lay===3?`<div class="col">${vUpcoming()}</div>`:''}</div>`:({home:vHome,list:vList,fix:vPlan,tips:vTips,hist:vHist,settings:vSettings}[view]||vHome)();
-  setSync(syncState,syncMsg);updBell();setBadge();
+  setSync(syncState,syncMsg);updBell();
   if(view==='settings')mountSettings();
   if(view==='fix'&&$('#fSort')){$('#fSort').onchange=e=>{fixSort=e.target.value;ls('fin.fixSort',fixSort);render()};$('#fGroup').onchange=e=>{fixGroup=e.target.value;ls('fin.fixGroup',fixGroup);render()}}}
 
@@ -1004,7 +1001,7 @@ function vSettings(){
   <label class="f">Wer bist du auf diesem Gerät?<select id="sMe">${['',...people()].map(p=>`<option value="${esc(p)}" ${p===cfg.me?'selected':''}>${p?esc(p):'– bitte wählen –'}</option>`).join('')}</select></label><label class="f">Weitere Familienmitglieder für Fixkosten (mit Komma)<input id="sExtra" value="${esc((data.settings.extraMembers||[]).join(', '))}" placeholder="z. B. Kind"></label><div class="hint">Damit du bei Fixkosten einstellen kannst, zu wem sie gehören.</div>
   <div class="hint">Neue Buchungen laufen automatisch auf dich. Beim Eintragen kannst du trotzdem umschalten, z. B. wenn du etwas für die andere Person einträgst.</div></section>
   <section class="card"><h2>🔔 Benachrichtigungen</h2><div class="row" style="border:0;padding:0"><div class="mid"><div class="t">Bei neuen Buchungen der anderen Person</div><div class="s">${pushPossible()?'Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Nur in der App vom Home-Bildschirm möglich (iOS 16.4+).'}</div></div><label class="sw"><input type="checkbox" id="sPush" ${pushOn()?'checked':''}><span></span></label></div>
-  <div class="row" style="border:0;padding:12px 0 0;${pushOn()?'':'opacity:.45'}"><div class="mid"><div class="t">☀️ Täglicher Kassensturz</div><div class="s">Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist. Dazu steht auf dem App-Symbol, wie viel Euro pro Tag ihr noch ausgeben könnt.</div></div><label class="sw"><input type="checkbox" id="sDaily" ${pushOn()&&dailyOn()?'checked':''} ${pushOn()?'':'disabled'}><span></span></label></div></section>
+  <div class="row" style="border:0;padding:12px 0 0;${pushOn()?'':'opacity:.45'}"><div class="mid"><div class="t">☀️ Täglicher Kassensturz</div><div class="s">Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist.</div></div><label class="sw"><input type="checkbox" id="sDaily" ${pushOn()&&dailyOn()?'checked':''} ${pushOn()?'':'disabled'}><span></span></label></div></section>
   <section class="card"><h2>Planung</h2>
   <label class="f">Sparen / Extra-Tilgung pro Monat<input id="sGoal" inputmode="decimal" value="${s.savingsGoal?String(s.savingsGoal).replace('.',','):''}" placeholder="0"></label>
   <div class="hint">Wird jeden Monat vom frei verfügbaren Geld abgezogen.</div>

@@ -29,7 +29,7 @@ jobs:
           wp.setVapidDetails('https://sven538k.github.io/finanzen/','BF92sPOMUkh7IMZ0Ecpq43OeBGYEC860P7MOFO9q8eJB1jklNmRqtSkiWFLy1lS6Qw1sp7NqywyLLthMWQaKYrs',process.env.VAPID_PRIVATE);
           const eur=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
           const subs=(cur.subs||[]).filter(s=>!s.deleted&&s.on&&s.sub);
-          const send=async(s,title,body,badge)=>{try{await wp.sendNotification(s.sub,JSON.stringify({title,body,tag:'fin-'+Date.now()+Math.random(),badge}),{TTL:86400});console.log('gesendet an',s.who)}catch(e){console.log('Fehler bei',s.who,e.statusCode)}};
+          const send=async(s,title,body)=>{try{await wp.sendNotification(s.sub,JSON.stringify({title,body,tag:'fin-'+Date.now()+Math.random()}),{TTL:86400});console.log('gesendet an',s.who)}catch(e){console.log('Fehler bei',s.who,e.statusCode)}};
 
           // ---- Status des aktuellen Monats (rechnet die App und legt ihn als „status“ in data.json ab) ----
           const P=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
@@ -40,7 +40,6 @@ jobs:
           const stOf=d=>d&&d.status&&d.status.months&&d.status.months[ym]||null;
           const st=stOf(cur),stOld=stOf(old);
           const level=s=>!s||!s.hasSal?'':s.avail<0?'minus':s.avail/left<15?'tight':'ok';
-          const badge=st&&st.hasSal&&st.avail/left>=1?Math.floor(st.avail/left):0;
           const pick=a=>a[Math.floor(Math.random()*a.length)];
           const overLines=(s,skip,en)=>(s&&s.over||[]).filter(o=>!(skip||[]).some(x=>x[0]===o[0])).slice(0,3).map(o=>'⚠️ '+o[0]+(en?' budget blown (+':'-Budget überschritten (+')+eur(o[1])+')');
 
@@ -58,7 +57,7 @@ jobs:
               else if(lv==='tight'){T=en?'😰 '+eur(a)+' left for '+days(left,en):'😰 Noch '+eur(a)+' für '+days(left,en);B=en?'Only '+eur(pd)+' per day – it’s getting tight! Better push bigger purchases to next month.':'Nur '+eur(pd)+' pro Tag – wird knapp! Größere Käufe lieber auf nächsten Monat schieben.'}
               else{T=en?'🐼 '+eur(a)+' left for '+days(left,en):'🐼 Noch '+eur(a)+' für '+days(left,en);B=(en?'That’s '+eur(pd)+' per day. ':'Das sind '+eur(pd)+' pro Tag. ')+pick(en?['All good 💚','You’re doing great! 🎉','Keep it up, Kiko is proud 🐼']:['Alles im grünen Bereich 💚','Läuft bei euch! 🎉','Weiter so, Kiko ist stolz 🐼'])}
               const ov=overLines(st,null,en);if(ov.length)B+='\n'+ov.join('\n');
-              await send(s,T,B,badge)}})();
+              await send(s,T,B)}})();
           }else{
 
           // ---- Bei neuen Buchungen: an die andere Person, mit aktuellem Stand ----
@@ -83,7 +82,7 @@ jobs:
               for(const s of subs){if(s.who===who)continue;const en=s.lang==='en';
                 const line=x=>(x.t==='in'?'+ ':'− ')+eur(x.split?x.paid:x.amount)+' · '+(x.t==='in'?x.source:x.cat)+(x.note?' ('+x.note+')':'')
                   +(x.split?(x.split.who===s.who?(en?' · '+eur(x.split.amount)+' of it is yours to pay back':' · davon gibst du '+eur(x.split.amount)+' zurück')+(x.split.cat?' ('+x.split.cat+')':''):' · ↔ '+eur(x.split.amount)+(en?' from ':' von ')+x.split.who):'');
-                await send(s,T[en?'en':'de'],list.map(line).join('\n')+statusLine(en),st?badge:undefined)}}
+                await send(s,T[en?'en':'de'],list.map(line).join('\n')+statusLine(en))}}
             for(const x of paid){const by=x.split.settledBy||'',what=x.note||x.split.cat||x.cat;
               for(const s of subs){if(by&&s.who===by)continue;if(s.who!==x.split.who&&s.who!==x.who)continue;const en=s.lang==='en';
                 await send(s,en?'✓ Paid back':'✓ Zurückgezahlt',en?(by||'Someone')+' marked '+eur(x.split.amount)+' for '+what+' as paid back.':(by||'Jemand')+' hat '+eur(x.split.amount)+' für '+what+' als bezahlt markiert.')}}
