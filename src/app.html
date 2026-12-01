@@ -301,7 +301,7 @@ const IN_SRC_FIXED=[['💶','Gehalt'],['🧾','Spesen'],['🎁','Bonus / Extra']
 function arr(a){return Array.isArray(a)?a:[]}
 function normalize(d){d=d&&typeof d==='object'?d:{};const s=d.settings||{};
   return{version:1,settings:{income:+s.income||0,savingsGoal:+s.savingsGoal||0,people:Array.isArray(s.people)?s.people:[],extraMembers:Array.isArray(s.extraMembers)?s.extraMembers:[],cats:Array.isArray(s.cats)&&s.cats.length?s.cats:DEFAULT_CATS,startMonth:/^\d{4}-\d\d$/.test(s.startMonth||'')?s.startMonth:'',updatedAt:s.updatedAt||''},
-  recurring:arr(d.recurring).map(r=>r&&r.cat==='Kredit & Schulden'?{...r,cat:'Kredite & Dispo'}:r),expenses:arr(d.expenses),incomes:arr(d.incomes),debts:arr(d.debts),subs:arr(d.subs),carries:arr(d.carries),wishes:arr(d.wishes)}}
+  recurring:arr(d.recurring).map(r=>r&&r.cat==='Kredit & Schulden'?{...r,cat:'Kredite & Dispo'}:r),expenses:arr(d.expenses),incomes:arr(d.incomes),debts:arr(d.debts),subs:arr(d.subs),carries:arr(d.carries),wishes:arr(d.wishes),status:d.status&&typeof d.status==='object'?d.status:null}}
 function mergeList(a,b){const m=new Map();for(const x of [...arr(a),...arr(b)]){if(!x||!x.id)continue;const y=m.get(x.id);if(!y||(x.updatedAt||'')>(y.updatedAt||''))m.set(x.id,x)}return[...m.values()].sort((x,y)=>x.id<y.id?-1:1)}
 function merge(l,r){return{version:1,settings:(l.settings.updatedAt||'')>=(r.settings.updatedAt||'')?l.settings:r.settings,
   recurring:mergeList(l.recurring,r.recurring),expenses:mergeList(l.expenses,r.expenses),incomes:mergeList(l.incomes,r.incomes),debts:mergeList(l.debts,r.debts),subs:mergeList(l.subs,r.subs),carries:mergeList(l.carries,r.carries),wishes:mergeList(l.wishes,r.wishes)}}
@@ -373,6 +373,14 @@ function calc(m){
   return{hasSal,carry,income,incomeActual,incomePlanned,srcRows,fixed,reserve,once,dueRare,goal,spent,budget,avail,daysLeft,byCat,exp}}
 
 const incMonth=x=>x.forMonth||x.date.slice(0,7);
+/* ---------- Status für Push (die GitHub Action liest ihn aus data.json und schickt morgens den Kassensturz) ---------- */
+function statusSnap(){const t=todayYM(),o={},r=n=>Math.round(n*100)/100;
+  for(const m of[t,ymOf(mi(t)+1)]){if(m<startMonth())continue;const c=calc(m);
+    o[m]={hasSal:c.hasSal,avail:r(c.avail),budget:r(c.budget),spent:r(c.spent),over:cats().filter(x=>+x[2]>0&&(c.byCat[x[1]]||0)>+x[2]).map(x=>[x[1],r(c.byCat[x[1]]-x[2])])}}
+  return{months:o}}
+/* Zahl auf dem App-Symbol = Euro pro Tag, die diesen Monat noch drin sind */
+function setBadge(){try{if(!('setAppBadge'in navigator))return;const c=calc(todayYM());const pd=c.daysLeft?c.avail/c.daysLeft:c.avail;
+  const p=c.hasSal&&pd>=1&&dailyOn()?navigator.setAppBadge(Math.floor(pd)):navigator.clearAppBadge();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
 function lastWorkday(m){const[y,mo]=m.split('-').map(Number);const d=new Date(y,mo,0);while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()-1);return `${m}-${pad2(d.getDate())}`}
 function salaryDueMonth(){const t=todayISO(),m=t.slice(0,7);if(t>=lastWorkday(m))return ymOf(mi(m)+1);if(+t.slice(8)<=5)return m;return null}
 const hasSalary=m=>live(data.incomes).some(x=>x.source==='Gehalt'&&incMonth(x)===m);
@@ -434,8 +442,9 @@ async function sync(){
       else if(g.status===401)throw new Error('Token ungültig oder abgelaufen');
       else if(g.status!==404)throw new Error('GitHub antwortet '+g.status);
       const merged=merge(data,remote);
-      const before=JSON.stringify(data);data=merged;saveLocal();if(JSON.stringify(data)!==before)render();
-      if(sha&&JSON.stringify(merged)===JSON.stringify(merge(remote,remote))){done=true;break}
+      const before=JSON.stringify(data);data=merged;saveLocal();merged.status=statusSnap();saveLocal();if(JSON.stringify(data)!==before)render();
+      const noSt=x=>JSON.stringify({...x,status:0});
+      if(sha&&noSt(merged)===noSt(merge(remote,remote))&&JSON.stringify(merged.status)===JSON.stringify(remote.status)){done=true;break}
       const p=await api(fileUrl(),{method:'PUT',body:JSON.stringify({message:`Update von ${cfg.me||'App'}`,content:b64e(JSON.stringify(merged,null,1)),sha})});
       if(p.ok){done=true;break}
       if(p.status===409||p.status===422)continue;
@@ -533,6 +542,7 @@ function moniState(c){
 /* ---------- Benachrichtigungen ---------- */
 const mySub=()=>live(data.subs).find(x=>x.id===ls('fin.subId'));
 const pushOn=()=>{const x=mySub();return !!(x&&x.on&&window.Notification&&Notification.permission==='granted')};
+const dailyOn=()=>{const x=mySub();return !x||x.daily!==false};
 const pushPossible=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 function b64u(x){const p='='.repeat((4-x.length%4)%4);const r=atob((x+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))}
 async function setPush(on){
@@ -543,7 +553,7 @@ async function setPush(on){
     const perm=await Notification.requestPermission();if(perm!=='granted'){toast('Mitteilungen nicht erlaubt – in den iPhone-Einstellungen freigeben');return}
     try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
       let id=ls('fin.subId');if(!id){id=uid();ls('fin.subId',id)}
-      upsert('subs',{id,who:cfg.me,lang:cfg.lang,sub:sub.toJSON(),on:true,createdAt:mySub()?.createdAt||now()});toast('🔔 Benachrichtigungen an')}catch(e){toast('Hat nicht geklappt: '+(e.message||e))}
+      upsert('subs',{id,who:cfg.me,lang:cfg.lang,sub:sub.toJSON(),on:true,daily:dailyOn(),createdAt:mySub()?.createdAt||now()});toast('🔔 Benachrichtigungen an')}catch(e){toast('Hat nicht geklappt: '+(e.message||e))}
   }else{const x=mySub();if(x){upsert('subs',{...x,on:false})}toast('🔕 Benachrichtigungen aus')}
   updBell()}
 function updBell(){const b=$('#bell');if(b)b.classList.toggle('off',!pushOn())}
@@ -590,7 +600,7 @@ const I18N_EXACT={
 'Wer bist du auf diesem Gerät?':'Who are you on this phone?','– bitte wählen –':'– please choose –','Weitere Familienmitglieder für Fixkosten (mit Komma)':'Other family members for fixed costs (comma separated)',
 'z. B. Kind':'e.g. Kid','z. B. Anna, Ben':'e.g. Anna, Ben','Damit du bei Fixkosten einstellen kannst, zu wem sie gehören.':'So you can set who a fixed cost belongs to.',
 'Neue Buchungen laufen automatisch auf dich. Beim Eintragen kannst du trotzdem umschalten, z. B. wenn du etwas für die andere Person einträgst.':'New entries are put under your name. You can still switch when adding, e.g. if you enter something for the other person.',
-'🔔 Benachrichtigungen':'🔔 Notifications','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
+'🔔 Benachrichtigungen':'🔔 Notifications','☀️ Täglicher Kassensturz':'☀️ Daily money check','Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist. Dazu steht auf dem App-Symbol, wie viel Euro pro Tag ihr noch ausgeben könnt.':'Every morning at 8 Kiko tells you how much is left this month. The app icon also shows how many euros per day you can still spend.','☀️ Kassensturz an':'☀️ Money check on','Kassensturz aus':'Money check off','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
 'Nur in der App vom Home-Bildschirm möglich (iOS 16.4+).':'Only works in the app from the home screen (iOS 16.4+).',
 'Planung':'Planning','Sparen / Extra-Tilgung pro Monat':'Savings / extra repayment per month','Wird jeden Monat vom frei verfügbaren Geld abgezogen.':'Taken off your free money every month.',
 'Kategorien & Budgets':'Categories & budgets','Eine pro Zeile:':'One per line:','(Budget optional)':'(budget optional)','Kategorien speichern':'Save categories',
@@ -776,7 +786,7 @@ function render(){
   requestAnimationFrame(movePill);
   const lay=view==='home'?homeCols():1;$('#view').classList.toggle('wide',lay>1);
   $('#view').innerHTML=lay>1?`<div class="cols c${lay}"><div class="col">${vHome(lay===3)}</div><div class="col">${vList()}</div>${lay===3?`<div class="col">${vUpcoming()}</div>`:''}</div>`:({home:vHome,list:vList,fix:vPlan,tips:vTips,hist:vHist,settings:vSettings}[view]||vHome)();
-  setSync(syncState,syncMsg);updBell();
+  setSync(syncState,syncMsg);updBell();setBadge();
   if(view==='settings')mountSettings();
   if(view==='fix'&&$('#fSort')){$('#fSort').onchange=e=>{fixSort=e.target.value;ls('fin.fixSort',fixSort);render()};$('#fGroup').onchange=e=>{fixGroup=e.target.value;ls('fin.fixGroup',fixGroup);render()}}}
 
@@ -993,7 +1003,8 @@ function vSettings(){
   <section class="card"><h2>Personen</h2><label class="f">Wer nutzt die App? (mit Komma trennen)<input id="sPeople" value="${esc(people().join(', '))}" placeholder="z. B. Anna, Ben"></label>
   <label class="f">Wer bist du auf diesem Gerät?<select id="sMe">${['',...people()].map(p=>`<option value="${esc(p)}" ${p===cfg.me?'selected':''}>${p?esc(p):'– bitte wählen –'}</option>`).join('')}</select></label><label class="f">Weitere Familienmitglieder für Fixkosten (mit Komma)<input id="sExtra" value="${esc((data.settings.extraMembers||[]).join(', '))}" placeholder="z. B. Kind"></label><div class="hint">Damit du bei Fixkosten einstellen kannst, zu wem sie gehören.</div>
   <div class="hint">Neue Buchungen laufen automatisch auf dich. Beim Eintragen kannst du trotzdem umschalten, z. B. wenn du etwas für die andere Person einträgst.</div></section>
-  <section class="card"><h2>🔔 Benachrichtigungen</h2><div class="row" style="border:0;padding:0"><div class="mid"><div class="t">Bei neuen Buchungen der anderen Person</div><div class="s">${pushPossible()?'Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Nur in der App vom Home-Bildschirm möglich (iOS 16.4+).'}</div></div><label class="sw"><input type="checkbox" id="sPush" ${pushOn()?'checked':''}><span></span></label></div></section>
+  <section class="card"><h2>🔔 Benachrichtigungen</h2><div class="row" style="border:0;padding:0"><div class="mid"><div class="t">Bei neuen Buchungen der anderen Person</div><div class="s">${pushPossible()?'Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Nur in der App vom Home-Bildschirm möglich (iOS 16.4+).'}</div></div><label class="sw"><input type="checkbox" id="sPush" ${pushOn()?'checked':''}><span></span></label></div>
+  <div class="row" style="border:0;padding:12px 0 0;${pushOn()?'':'opacity:.45'}"><div class="mid"><div class="t">☀️ Täglicher Kassensturz</div><div class="s">Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist. Dazu steht auf dem App-Symbol, wie viel Euro pro Tag ihr noch ausgeben könnt.</div></div><label class="sw"><input type="checkbox" id="sDaily" ${pushOn()&&dailyOn()?'checked':''} ${pushOn()?'':'disabled'}><span></span></label></div></section>
   <section class="card"><h2>Planung</h2>
   <label class="f">Sparen / Extra-Tilgung pro Monat<input id="sGoal" inputmode="decimal" value="${s.savingsGoal?String(s.savingsGoal).replace('.',','):''}" placeholder="0"></label>
   <div class="hint">Wird jeden Monat vom frei verfügbaren Geld abgezogen.</div>
@@ -1016,6 +1027,7 @@ function vSettings(){
   <p class="mini" style="text-align:center">Version ${VERSION}</p>`}
 function mountSettings(){
   $('#sPush').onchange=e=>setPush(e.target.checked).then(render);
+  $('#sDaily').onchange=e=>{const x=mySub();if(x)upsert('subs',{...x,daily:e.target.checked});toast(e.target.checked?'☀️ Kassensturz an':'Kassensturz aus')};
   $('#sMe').onchange=e=>{cfg.me=e.target.value;saveCfg();const x=mySub();if(x)upsert('subs',{...x,who:cfg.me});toast('Gespeichert')};
   $('#sExtra').onchange=e=>{setSettings({extraMembers:[...new Set(e.target.value.split(',').map(x=>x.trim()).filter(Boolean))]});toast('Gespeichert')};
   $('#sPeople').onchange=e=>{const p=[...new Set(e.target.value.split(',').map(x=>x.trim()).filter(Boolean))];setSettings({people:p});if(!cfg.me&&p.length){cfg.me=p[0];saveCfg()}toast('Gespeichert')};

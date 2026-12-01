@@ -2,6 +2,12 @@ name: Benachrichtigungen
 on:
   push:
     paths: ['data.json']
+  schedule:
+    # Kassensturz gegen 8 Uhr deutscher Zeit. GitHub rechnet in UTC und ist oft ein paar Minuten zu spät,
+    # darum zwei Zeiten (Winter/Sommer) kurz vor 8 – das Skript nimmt nur die passende.
+    - cron: '45 5 * * *'
+    - cron: '45 6 * * *'
+  workflow_dispatch:
 jobs:
   senden:
     runs-on: ubuntu-latest
@@ -10,20 +16,59 @@ jobs:
         with:
           fetch-depth: 2
       - run: npm install web-push@3 --no-save --silent
-      - name: Push an die andere Person
+      - name: Push senden
         env:
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           git show HEAD~1:data.json > old.json 2>/dev/null || echo '{}' > old.json
           node <<'JS'
           const wp=require('web-push'),fs=require('fs');
           const cur=JSON.parse(fs.readFileSync('data.json','utf8'));let old={};try{old=JSON.parse(fs.readFileSync('old.json','utf8'))}catch(e){}
           wp.setVapidDetails('https://sven538k.github.io/finanzen/','BF92sPOMUkh7IMZ0Ecpq43OeBGYEC860P7MOFO9q8eJB1jklNmRqtSkiWFLy1lS6Qw1sp7NqywyLLthMWQaKYrs',process.env.VAPID_PRIVATE);
-          const seen=new Set([...(old.expenses||[]),...(old.incomes||[])].map(x=>x.id));
-          const oldExp=new Map((old.expenses||[]).map(x=>[x.id,x]));
           const eur=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
           const subs=(cur.subs||[]).filter(s=>!s.deleted&&s.on&&s.sub);
-          const send=async(s,title,body)=>{try{await wp.sendNotification(s.sub,JSON.stringify({title,body,tag:'buchung-'+Date.now()+Math.random()}),{TTL:86400});console.log('gesendet an',s.who)}catch(e){console.log('Fehler bei',s.who,e.statusCode)}};
+          const send=async(s,title,body,badge)=>{try{await wp.sendNotification(s.sub,JSON.stringify({title,body,tag:'fin-'+Date.now()+Math.random(),badge}),{TTL:86400});console.log('gesendet an',s.who)}catch(e){console.log('Fehler bei',s.who,e.statusCode)}};
+
+          // ---- Status des aktuellen Monats (rechnet die App und legt ihn als „status“ in data.json ab) ----
+          const P=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+          const ym=P.year+'-'+P.month,lastDay=new Date(+P.year,+P.month,0).getDate(),left=lastDay-(+P.day)+1;
+          const MON={de:['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'],en:['January','February','March','April','May','June','July','August','September','October','November','December']};
+          const monat=en=>MON[en?'en':'de'][+P.month-1];
+          const days=(n,en)=>n+' '+(en?(n===1?'day':'days'):(n===1?'Tag':'Tage'));
+          const stOf=d=>d&&d.status&&d.status.months&&d.status.months[ym]||null;
+          const st=stOf(cur),stOld=stOf(old);
+          const level=s=>!s||!s.hasSal?'':s.avail<0?'minus':s.avail/left<15?'tight':'ok';
+          const badge=st&&st.hasSal&&st.avail/left>=1?Math.floor(st.avail/left):0;
+          const pick=a=>a[Math.floor(Math.random()*a.length)];
+          const overLines=(s,skip,en)=>(s&&s.over||[]).filter(o=>!(skip||[]).some(x=>x[0]===o[0])).slice(0,3).map(o=>'⚠️ '+o[0]+(en?' budget blown (+':'-Budget überschritten (+')+eur(o[1])+')');
+
+          // ---- Morgens: Kassensturz für alle ----
+          if(process.env.EVENT!=='push'){
+            if(process.env.EVENT==='schedule'){
+              const off=Math.round((new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Berlin'}))-new Date(new Date().toLocaleString('en-US',{timeZone:'UTC'})))/36e5);
+              const h=+(process.env.SCHEDULE||'').split(' ')[1];
+              if(h!==7-off){console.log('Falsche Zeitzone für diesen Lauf, überspringe');process.exit(0)}}
+            (async()=>{for(const s of subs){if(s.daily===false)continue;const en=s.lang==='en';let T,B;
+              const a=st&&st.avail,pd=st&&st.avail/left,lv=level(st);
+              if(!st){T=en?'🐼 Good morning!':'🐼 Guten Morgen!';B=en?'Kiko has no numbers for '+monat(en)+' yet. Open the app for a second and he’ll do the math.':'Kiko hat noch keine Zahlen für '+monat(en)+'. Öffnet kurz die App, dann rechnet er.'}
+              else if(!st.hasSal){T=en?'🐼 Salary for '+monat(en)+' is missing':'🐼 Gehalt für '+monat(en)+' fehlt noch';B=en?'Add it in the app (+ → Income → Salary), then Kiko can tell you what’s left.':'Tragt es in der App ein (+ → Einnahme → Gehalt), dann sagt Kiko euch, was noch drin ist.'}
+              else if(lv==='minus'){T=en?'😤 '+eur(-a)+' in the red':'😤 '+eur(-a)+' im Minus';B=en?days(left,en)+' left in '+monat(en)+'. Please only buy what’s really necessary!':'Noch '+days(left,en)+' im '+monat(en)+'. Bitte nur noch das Allernötigste kaufen!'}
+              else if(lv==='tight'){T=en?'😰 '+eur(a)+' left for '+days(left,en):'😰 Noch '+eur(a)+' für '+days(left,en);B=en?'Only '+eur(pd)+' per day – it’s getting tight! Better push bigger purchases to next month.':'Nur '+eur(pd)+' pro Tag – wird knapp! Größere Käufe lieber auf nächsten Monat schieben.'}
+              else{T=en?'🐼 '+eur(a)+' left for '+days(left,en):'🐼 Noch '+eur(a)+' für '+days(left,en);B=(en?'That’s '+eur(pd)+' per day. ':'Das sind '+eur(pd)+' pro Tag. ')+pick(en?['All good 💚','You’re doing great! 🎉','Keep it up, Kiko is proud 🐼']:['Alles im grünen Bereich 💚','Läuft bei euch! 🎉','Weiter so, Kiko ist stolz 🐼'])}
+              const ov=overLines(st,null,en);if(ov.length)B+='\n'+ov.join('\n');
+              await send(s,T,B,badge)}})();
+          }else{
+
+          // ---- Bei neuen Buchungen: an die andere Person, mit aktuellem Stand ----
+          const seen=new Set([...(old.expenses||[]),...(old.incomes||[])].map(x=>x.id));
+          const oldExp=new Map((old.expenses||[]).map(x=>[x.id,x]));
+          const statusLine=en=>{if(!st||!st.hasSal)return '';const a=st.avail,pd=a/left,lv=level(st);
+            const L=lv==='minus'?(en?'😤 Now '+eur(-a)+' in the red':'😤 Jetzt '+eur(-a)+' im Minus')
+              :lv==='tight'?(en?'😰 Only '+eur(pd)+'/day left ('+eur(a)+' for '+days(left,en)+')':'😰 Nur noch '+eur(pd)+' pro Tag ('+eur(a)+' für '+days(left,en)+')')
+              :(en?'👛 '+eur(a)+' left for '+days(left,en)+' · '+eur(pd)+'/day':'👛 Noch '+eur(a)+' für '+days(left,en)+' · '+eur(pd)+' pro Tag');
+            return '\n'+[L,...overLines(st,stOld&&stOld.over,en)].join('\n')};
           // 1) neue Buchungen (bei aufgeteilten Ausgaben mit Hinweis, wer was zurückgibt)
           const neu=[...(cur.expenses||[]).map(x=>({...x,t:'out'})),...(cur.incomes||[]).map(x=>({...x,t:'in'}))].filter(x=>!x.deleted&&!seen.has(x.id));
           // 2) frisch als „zurückgezahlt“ markierte Teilbeträge
@@ -38,9 +83,10 @@ jobs:
               for(const s of subs){if(s.who===who)continue;const en=s.lang==='en';
                 const line=x=>(x.t==='in'?'+ ':'− ')+eur(x.split?x.paid:x.amount)+' · '+(x.t==='in'?x.source:x.cat)+(x.note?' ('+x.note+')':'')
                   +(x.split?(x.split.who===s.who?(en?' · '+eur(x.split.amount)+' of it is yours to pay back':' · davon gibst du '+eur(x.split.amount)+' zurück')+(x.split.cat?' ('+x.split.cat+')':''):' · ↔ '+eur(x.split.amount)+(en?' from ':' von ')+x.split.who):'');
-                await send(s,T[en?'en':'de'],list.map(line).join('\n'))}}
+                await send(s,T[en?'en':'de'],list.map(line).join('\n')+statusLine(en),st?badge:undefined)}}
             for(const x of paid){const by=x.split.settledBy||'',what=x.note||x.split.cat||x.cat;
               for(const s of subs){if(by&&s.who===by)continue;if(s.who!==x.split.who&&s.who!==x.who)continue;const en=s.lang==='en';
                 await send(s,en?'✓ Paid back':'✓ Zurückgezahlt',en?(by||'Someone')+' marked '+eur(x.split.amount)+' for '+what+' as paid back.':(by||'Jemand')+' hat '+eur(x.split.amount)+' für '+what+' als bezahlt markiert.')}}
           })();
+          }
           JS
