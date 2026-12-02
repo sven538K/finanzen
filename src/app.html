@@ -285,7 +285,7 @@ const eur=n=>eurF.format(Math.round((n||0)*100)/100);
 const eur0=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n||0);
 const sum=(a,f=x=>x.amount)=>a.reduce((s,x)=>s+(+f(x)||0),0);
 const live=a=>(a||[]).filter(x=>!x.deleted);
-function num(s){if(typeof s==='number')return s;s=String(s||'').trim().replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s);return isFinite(n)?Math.round(n*100)/100:0}
+function num(s){if(typeof s==='number')return s;s=String(s||'').trim().replace(/[€\s\u00a0]|[A-Za-z]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s);return isFinite(n)?Math.round(n*100)/100:0}
 function ls(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
 
 const VAPID_PUB='BF92sPOMUkh7IMZ0Ecpq43OeBGYEC860P7MOFO9q8eJB1jklNmRqtSkiWFLy1lS6Qw1sp7NqywyLLthMWQaKYrs';
