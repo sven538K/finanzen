@@ -462,7 +462,8 @@ const inboxId=n=>'ap-'+n.replace(/\.json$/i,'');
 function parseInbox(name,txt){let j={};try{j=JSON.parse(txt)}catch(e){const g=k=>(txt.match(new RegExp('"'+k+'"\\s*:\\s*"([^"]*)"'))||[])[1];j={amount:g('amount'),merchant:g('merchant'),who:g('who'),date:g('date')}}
   const fd=name.match(/^(\d{4})(\d\d)(\d\d)/);
   const date=/^\d{4}-\d\d-\d\d/.test(String(j.date||''))?String(j.date).slice(0,10):fd?`${fd[1]}-${fd[2]}-${fd[3]}`:todayISO();
-  return{name,amount:num(j.amount),merchant:String(j.merchant||'').trim(),who:String(j.who||'').trim(),date}}
+  const tm=name.match(/^\d{8}-(\d\d)(\d\d)/);
+  return{name,amount:num(j.amount),merchant:String(j.merchant||'').trim(),who:String(j.who||'').trim(),date,time:tm?tm[1]+':'+tm[2]:''}}
 function delInbox(f){return api(inboxDir()+'/'+encodeURIComponent(f.name),{method:'DELETE',body:JSON.stringify({message:'Apple-Pay-Zahlung erledigt',sha:f.sha})}).catch(()=>{})}
 async function loadInbox(){if(!hasRemote()||inboxBusy)return;inboxBusy=true;
   try{const r=await api(inboxDir());
@@ -477,7 +478,7 @@ async function loadInbox(){if(!hasRemote()||inboxBusy)return;inboxBusy=true;
   }catch(e){}inboxBusy=false}
 function inboxDone(name){const f=inbox.find(x=>x.name===name);inbox=inbox.filter(x=>x.name!==name);if(f)delInbox(f);render()}
 function inboxCard(){if(!inbox.length)return '';
-  return `<section class="card inbox"><h2>💳 Neu von Apple Pay</h2><p class="mini" style="margin:-4px 0 4px">Antippen und Kategorie wählen.</p>${inbox.map(x=>`<div class="row tap" data-act="inboxBook" data-id="${esc(x.name)}"><div class="ic">💳</div><div class="mid"><div class="t">${esc(x.merchant||'Apple Pay')}</div><div class="s">${fmtDate(x.date)}${x.who?' · '+esc(x.who):''}</div></div><div class="a">− ${eur(x.amount)}</div><button class="ixbtn" data-act="inboxSkip" data-id="${esc(x.name)}" aria-label="Ignorieren">✕</button></div>`).join('')}</section>`}
+  return `<section class="card inbox"><h2>💳 Neu von Apple Pay</h2><p class="mini" style="margin:-4px 0 4px">Antippen und Kategorie wählen.</p>${inbox.map(x=>`<div class="row tap" data-act="inboxBook" data-id="${esc(x.name)}"><div class="ic">💳</div><div class="mid"><div class="t">${esc(x.merchant||'Apple Pay')}</div><div class="s">${fmtDate(x.date)}${x.time?' · '+x.time:''}${x.who?' · '+esc(x.who):''}</div></div><div class="a">${x.amount?'− '+eur(x.amount):'Betrag?'}</div><button class="ixbtn" data-act="inboxSkip" data-id="${esc(x.name)}" aria-label="Ignorieren">✕</button></div>`).join('')}</section>`}
 async function testConnection(){
   if(!hasRemote()){toast('Bitte Benutzer, Repo und Token eintragen');return}
   setSync('busy');
@@ -597,7 +598,7 @@ const I18N_EXACT={
 'Wer bist du auf diesem Gerät?':'Who are you on this phone?','– bitte wählen –':'– please choose –','Weitere Familienmitglieder für Fixkosten (mit Komma)':'Other family members for fixed costs (comma separated)',
 'z. B. Kind':'e.g. Kid','z. B. Anna, Ben':'e.g. Anna, Ben','Damit du bei Fixkosten einstellen kannst, zu wem sie gehören.':'So you can set who a fixed cost belongs to.',
 'Neue Buchungen laufen automatisch auf dich. Beim Eintragen kannst du trotzdem umschalten, z. B. wenn du etwas für die andere Person einträgst.':'New entries are put under your name. You can still switch when adding, e.g. if you enter something for the other person.',
-'🔔 Benachrichtigungen':'🔔 Notifications','☀️ Täglicher Kassensturz':'☀️ Daily money check','Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist.':'Every morning at 8 Kiko tells you how much is left this month.','☀️ Kassensturz an':'☀️ Money check on','Kassensturz aus':'Money check off','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
+'🔔 Benachrichtigungen':'🔔 Notifications','Betrag?':'Amount?','☀️ Täglicher Kassensturz':'☀️ Daily money check','Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist.':'Every morning at 8 Kiko tells you how much is left this month.','☀️ Kassensturz an':'☀️ Money check on','Kassensturz aus':'Money check off','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
 'Nur in der App vom Home-Bildschirm möglich (iOS 16.4+).':'Only works in the app from the home screen (iOS 16.4+).',
 'Planung':'Planning','Sparen / Extra-Tilgung pro Monat':'Savings / extra repayment per month','Wird jeden Monat vom frei verfügbaren Geld abgezogen.':'Taken off your free money every month.',
 'Kategorien & Budgets':'Categories & budgets','Eine pro Zeile:':'One per line:','(Budget optional)':'(budget optional)','Kategorien speichern':'Save categories',
