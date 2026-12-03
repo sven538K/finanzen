@@ -325,7 +325,7 @@ const cats=()=>data.settings.cats;
 const catIcon=n=>(cats().find(c=>c[1]===n)||['📦'])[0];
 const catBudget=n=>+(cats().find(c=>c[1]===n)||[])[2]||0;
 function budgetInfo(m,cat,skipId){const lim=catBudget(cat);if(!lim)return null;const spent=sum(live(data.expenses).filter(e=>e.cat===cat&&e.date.startsWith(m)&&e.id!==skipId));return{lim,spent,left:lim-spent}}
-function budgetLine(m,cat){const b=budgetInfo(m,cat);if(!b)return '';return b.left>=0?`${catIcon(cat)} ${cat}: noch ${eur(b.left)} übrig`:`${catIcon(cat)} ${cat}: ${eur(-b.left)} über Budget`}
+function budgetLine(m,cat){const b=budgetInfo(m,cat);if(!b)return '';return b.left>=0?`${catIcon(cat)} ${esc(cat)}: noch ${eur(b.left)} übrig`:`${catIcon(cat)} ${esc(cat)}: ${eur(-b.left)} über Budget`}
 const recIn=()=>live(data.recurring).filter(r=>r.kind==='in');
 function inSources(){const s=[IN_SRC_FIXED[0]];for(const r of recIn())if(!s.some(x=>x[1]===r.name))s.push(['🔁',r.name]);return s.concat(IN_SRC_FIXED.slice(1))}
 
@@ -486,7 +486,8 @@ async function testConnection(){
     const j=await r.json();if(!j.private){setSync('err','Das Daten-Repo ist ÖFFENTLICH! Stell es auf privat, bevor du Daten speicherst.');return}
     toast('Verbindung klappt ✓');await sync()}catch(e){setSync('err',e.message)}}
 function setupCode(){return btoa(unescape(encodeURIComponent(JSON.stringify({o:cfg.owner,r:cfg.repo,p:cfg.path,t:cfg.token}))))}
-function applyCode(code){try{const j=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));if(!j.t||!j.o||!j.r)throw 0;Object.assign(cfg,{owner:j.o,repo:j.r,path:j.p||'data.json',token:j.t});saveCfg();return true}catch(e){return false}}
+function readCode(code){try{const j=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));if(!j.t||!j.o||!j.r)throw 0;return j}catch(e){return null}}
+function applyCode(code){const j=readCode(code);if(!j)return false;Object.assign(cfg,{owner:j.o,repo:j.r,path:j.p||'data.json',token:j.t});saveCfg();return true}
 
 /* ---------- Farben & Maskottchen „Kiko“ (roter Panda) ---------- */
 const PAL=['#12b886','#fd7e14','#7950f2','#f06595','#228be6','#fab005','#15aabf','#e64980','#40c057','#be4bdb','#fa5252','#868e96'];
@@ -597,7 +598,7 @@ const I18N_EXACT={
 'Wer bist du auf diesem Gerät?':'Who are you on this phone?','– bitte wählen –':'– please choose –','Weitere Familienmitglieder für Fixkosten (mit Komma)':'Other family members for fixed costs (comma separated)',
 'z. B. Kind':'e.g. Kid','z. B. Anna, Ben':'e.g. Anna, Ben','Damit du bei Fixkosten einstellen kannst, zu wem sie gehören.':'So you can set who a fixed cost belongs to.',
 'Neue Buchungen laufen automatisch auf dich. Beim Eintragen kannst du trotzdem umschalten, z. B. wenn du etwas für die andere Person einträgst.':'New entries are put under your name. You can still switch when adding, e.g. if you enter something for the other person.',
-'🔔 Benachrichtigungen':'🔔 Notifications','☀️ Täglicher Kassensturz':'☀️ Daily money check','Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist.':'Every morning at 8 Kiko tells you how much is left this month.','☀️ Kassensturz an':'☀️ Money check on','Kassensturz aus':'Money check off','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
+'🔔 Benachrichtigungen':'🔔 Notifications','Schon verbunden ✓':'Already connected ✓','Nicht verbunden':'Not connected','☀️ Täglicher Kassensturz':'☀️ Daily money check','Kiko sagt euch jeden Morgen um 8, wie viel diesen Monat noch drin ist.':'Every morning at 8 Kiko tells you how much is left this month.','☀️ Kassensturz an':'☀️ Money check on','Kassensturz aus':'Money check off','Bei neuen Buchungen der anderen Person':'When the other person adds an entry','Gilt nur für dieses Handy. Auch über die 🔔 oben ein- und ausschaltbar.':'Only for this phone. You can also switch it with the 🔔 at the top.',
 'Nur in der App vom Home-Bildschirm möglich (iOS 16.4+).':'Only works in the app from the home screen (iOS 16.4+).',
 'Planung':'Planning','Sparen / Extra-Tilgung pro Monat':'Savings / extra repayment per month','Wird jeden Monat vom frei verfügbaren Geld abgezogen.':'Taken off your free money every month.',
 'Kategorien & Budgets':'Categories & budgets','Eine pro Zeile:':'One per line:','(Budget optional)':'(budget optional)','Kategorien speichern':'Save categories',
@@ -984,11 +985,11 @@ function vHist(){
   // 4) Auffälligkeiten
   const T=[];
   if(W.length>1){const g=Object.keys(cs).map(k=>[k,trend(k)]).filter(([,t])=>t.lv-t.pv>=20&&t.p>=20).sort((a,b)=>(b[1].lv-b[1].pv)-(a[1].lv-a[1].pv))[0];
-    if(g)T.push(['warn',`${g[0]} steigt`,`Im ${MN(W[W.length-1].m)} ${eur(g[1].lv)} – sonst im Schnitt ${eur(g[1].pv)}.`]);
-    for(const[,n,l]of cats()){if(!(+l>0))continue;const k=W.filter(r=>(r.c.byCat[n]||0)>+l).length;if(k>=2)T.push(['bad',`${n}: Budget ${k}× überzogen`,`In ${k} von ${W.length} Monaten mehr als ${eur0(+l)} ausgegeben.`])}}
+    if(g)T.push(['warn',`${esc(g[0])} steigt`,`Im ${MN(W[W.length-1].m)} ${eur(g[1].lv)} – sonst im Schnitt ${eur(g[1].pv)}.`]);
+    for(const[,n,l]of cats()){if(!(+l>0))continue;const k=W.filter(r=>(r.c.byCat[n]||0)>+l).length;if(k>=2)T.push(['bad',`${esc(n)}: Budget ${k}× überzogen`,`In ${k} von ${W.length} Monaten mehr als ${eur0(+l)} ausgegeben.`])}}
   const small=W.map(r=>r.c.exp.filter(e=>e.amount<15)),sc=small.reduce((a,x)=>a+x.length,0)/W.length,ss=small.reduce((a,x)=>a+sum(x),0)/W.length;
   if(sc>=8)T.push(['',`Kleinkram summiert sich`,`Ø ${Math.round(sc)} Käufe unter 15 € pro Monat – zusammen ca. ${eur(ss)}.`]);
-  if(top.length&&totW){const[k,v]=top[0],sh=Math.round(v*W.length/totW*100);if(sh>=35&&!T.some(t=>t[1].startsWith(k)))T.push(['',`${k} ist der größte Posten`,`${sh} % eurer variablen Ausgaben – hier lohnt sich Sparen am meisten.`])}
+  if(top.length&&totW){const[k,v]=top[0],sh=Math.round(v*W.length/totW*100);if(sh>=35&&!T.some(t=>t[1].startsWith(esc(k))))T.push(['',`${esc(k)} ist der größte Posten`,`${sh} % eurer variablen Ausgaben – hier lohnt sich Sparen am meisten.`])}
   h+=`<section class="card"><h2>Auffälligkeiten</h2>${T.length?T.map(tipHTML).join(''):'<div class="empty">Keine Ausreißer gefunden 👍</div>'}</section>`;
   // 5) Schulden (kurz, Details über Kiko → Tipps)
   const dt=debtTotals();
@@ -1246,9 +1247,14 @@ ACT.setMe=d=>{cfg.me=d.p;saveCfg();closeSheet();toast('Hallo '+d.p+'!');render()
   if(Math.min(screen.width,screen.height)<=440&&matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('phone');
   $('#rotKiko').innerHTML=moniSVG('worried',96);trNode(document.body);
   const h=location.hash;
-  if(h.startsWith('#setup=')){const ok=applyCode(decodeURIComponent(h.slice(7)));history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>toast(ok?'Mit GitHub verbunden ✓':'Setup-Link ungültig'),300)}
+  if(h.startsWith('#setup=')){const code=decodeURIComponent(h.slice(7)),j=readCode(code);history.replaceState(null,'',location.pathname+location.search);
+    if(!j)setTimeout(()=>toast('Setup-Link ungültig'),300);
+    else if(j.o===cfg.owner&&j.r===cfg.repo&&j.t===cfg.token)setTimeout(()=>toast('Schon verbunden ✓'),300);
+    else if(confirm((EN()?'Connect this app to the GitHub repo „':'Diese App mit dem GitHub-Repo „')+j.o+'/'+j.r+(EN()?'“?\n\nOnly do this if the link comes from you or your partner. Your data will then be saved there.':'“ verbinden?\n\nNur bestätigen, wenn der Link von dir oder deinem Partner kommt. Eure Daten werden danach dort gespeichert.'))){applyCode(code);setTimeout(()=>toast('Mit GitHub verbunden ✓'),300)}
+    else setTimeout(()=>toast('Nicht verbunden'),300)}
   const q=new URLSearchParams(location.search);
-  const pre={};if(q.get('betrag'))pre.amt=String(num(q.get('betrag'))).replace('.',',');if(q.get('kat'))pre.cat=q.get('kat');if(q.get('notiz'))pre.note=q.get('notiz');if(q.get('typ')==='ein'||q.get('typ')==='in')pre.type='in';
+  const pre={};if(q.get('betrag'))pre.amt=String(num(q.get('betrag'))).replace('.',',');if(q.get('notiz'))pre.note=q.get('notiz');if(q.get('typ')==='ein'||q.get('typ')==='in')pre.type='in';
+  if(q.get('kat')){const k=q.get('kat'),ok=(pre.type==='in'?inSources():cats()).some(c=>c[1]===k);if(ok)pre.cat=k}
   // Kurzbefehl mit Betrag + Kategorie → direkt speichern
   if(pre.amt&&pre.cat&&q.get('direkt')!=='0'){const type=pre.type||'out';const base={id:uid(),date:todayISO(),amount:num(pre.amt),note:pre.note||'',who:cfg.me||'',createdAt:now(),updatedAt:now()};
     if(type==='in')data.incomes.push({...base,source:pre.cat});else data.expenses.push({...base,cat:pre.cat});saveLocal();history.replaceState(null,'',location.pathname);
