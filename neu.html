@@ -459,12 +459,11 @@ async function sync(){
 let inbox=[],inboxBusy=false;
 const inboxDir=()=>`/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/inbox`;
 const inboxId=n=>'ap-'+n.replace(/\.json$/i,'');
-function parseInbox(name,txt){let j={};try{j=JSON.parse(txt)}catch(e){const g=k=>(txt.match(new RegExp('"'+k+'"\\s*:\\s*"([^"]*)"'))||[])[1];j={amount:g('amount'),merchant:g('merchant'),who:g('who'),date:g('date'),place:g('place')}}
+function parseInbox(name,txt){let j={};try{j=JSON.parse(txt)}catch(e){const g=k=>(txt.match(new RegExp('"'+k+'"\\s*:\\s*"([^"]*)"'))||[])[1];j={amount:g('amount'),merchant:g('merchant'),who:g('who'),date:g('date')}}
   const fd=name.match(/^(\d{4})(\d\d)(\d\d)/);
   const date=/^\d{4}-\d\d-\d\d/.test(String(j.date||''))?String(j.date).slice(0,10):fd?`${fd[1]}-${fd[2]}-${fd[3]}`:todayISO();
   const tm=name.match(/^\d{8}-(\d\d)(\d\d)/);
-  const place=String(j.place||'').replace(/\s*[\r\n]+\s*/g,', ').replace(/\s+/g,' ').trim().split(', ').slice(0,2).join(', ').slice(0,70);
-  return{name,amount:num(j.amount),merchant:String(j.merchant||'').trim(),who:String(j.who||'').trim(),date,time:tm?tm[1]+':'+tm[2]:'',place}}
+  return{name,amount:num(j.amount),merchant:String(j.merchant||'').trim(),who:String(j.who||'').trim(),date,time:tm?tm[1]+':'+tm[2]:''}}
 function delInbox(f){return api(inboxDir()+'/'+encodeURIComponent(f.name),{method:'DELETE',body:JSON.stringify({message:'Apple-Pay-Zahlung erledigt',sha:f.sha})}).catch(()=>{})}
 async function loadInbox(){if(!hasRemote()||inboxBusy)return;inboxBusy=true;
   try{const r=await api(inboxDir());
@@ -479,7 +478,7 @@ async function loadInbox(){if(!hasRemote()||inboxBusy)return;inboxBusy=true;
   }catch(e){}inboxBusy=false}
 function inboxDone(name){const f=inbox.find(x=>x.name===name);inbox=inbox.filter(x=>x.name!==name);if(f)delInbox(f);render()}
 function inboxCard(){if(!inbox.length)return '';const n=inbox.length,L=inbox.slice().sort((a,b)=>a.name<b.name?-1:1);
-  return `<section class="card inbox"><h2>💳 ${n===1?'1 Zahlung':n+' Zahlungen'} eintragen</h2><p class="mini" style="margin:-4px 0 4px">Mit Apple Pay bezahlt. Antippen, Betrag eingeben, Kategorie wählen.</p>${L.map(x=>`<div class="row tap" data-act="inboxBook" data-id="${esc(x.name)}"><div class="ic">💳</div><div class="mid"><div class="t">${x.merchant?esc(x.merchant):x.time?'Zahlung um '+x.time:'Apple Pay'}</div><div class="s">${x.place?'📍 '+esc(x.place)+'<br>':''}${fmtDate(x.date)}${x.who?' · '+esc(x.who):''}</div></div><div class="a">${x.amount?'− '+eur(x.amount):'Betrag?'}</div><button class="ixbtn" data-act="inboxSkip" data-id="${esc(x.name)}" aria-label="Ignorieren">✕</button></div>`).join('')}</section>`}
+  return `<section class="card inbox"><h2>💳 ${n===1?'1 Zahlung':n+' Zahlungen'} eintragen</h2><p class="mini" style="margin:-4px 0 4px">Mit Apple Pay bezahlt. Antippen, Betrag eingeben, Kategorie wählen.</p>${L.map(x=>`<div class="row tap" data-act="inboxBook" data-id="${esc(x.name)}"><div class="ic">💳</div><div class="mid"><div class="t">${x.merchant?esc(x.merchant):x.time?'Zahlung um '+x.time:'Apple Pay'}</div><div class="s">${fmtDate(x.date)}${x.who?' · '+esc(x.who):''}</div></div><div class="a">${x.amount?'− '+eur(x.amount):'Betrag?'}</div><button class="ixbtn" data-act="inboxSkip" data-id="${esc(x.name)}" aria-label="Ignorieren">✕</button></div>`).join('')}</section>`}
 async function testConnection(){
   if(!hasRemote()){toast('Bitte Benutzer, Repo und Token eintragen');return}
   setSync('busy');
