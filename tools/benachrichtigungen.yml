@@ -1,7 +1,7 @@
 name: Benachrichtigungen
 on:
   push:
-    paths: ['data.json']
+    paths: ['data.json', 'inbox/**']
   schedule:
     # Kassensturz gegen 8 Uhr deutscher Zeit. GitHub rechnet in UTC und ist oft ein paar Minuten zu spät,
     # darum zwei Zeiten (Winter/Sommer) kurz vor 8 – das Skript nimmt nur die passende.
@@ -23,6 +23,7 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           git show HEAD~1:data.json > old.json 2>/dev/null || echo '{}' > old.json
+          git diff --diff-filter=A --name-only HEAD~1 HEAD -- inbox > neu_inbox.txt 2>/dev/null || true
           node <<'JS'
           const wp=require('web-push'),fs=require('fs');
           const cur=JSON.parse(fs.readFileSync('data.json','utf8'));let old={};try{old=JSON.parse(fs.readFileSync('old.json','utf8'))}catch(e){}
@@ -41,6 +42,11 @@ jobs:
           const st=stOf(cur),stOld=stOf(old);
           const level=s=>!s||!s.hasSal?'':s.avail<0?'minus':s.avail/left<15?'tight':'ok';
           const pick=a=>a[Math.floor(Math.random()*a.length)];
+          // ---- Apple-Pay-Zahlungen, die noch eingetragen werden müssen (Dateien in inbox/) ----
+          const rd=f=>{try{const t=fs.readFileSync(f,'utf8');try{return JSON.parse(t)}catch(e){return{who:(t.match(/"who"\s*:\s*"([^"]*)"/)||[])[1]}}}catch(e){return{}}};
+          const inboxAll=(fs.existsSync('inbox')?fs.readdirSync('inbox'):[]).filter(f=>/\.json$/i.test(f)).map(f=>({f,who:rd('inbox/'+f).who||''}));
+          const openFor=s=>inboxAll.filter(x=>!x.who||x.who===s.who).length;
+          const payLine=(n,en)=>n?'\n💳 '+(en?n+' Apple Pay payment'+(n>1?'s':'')+' still to enter':n+' Apple-Pay-Zahlung'+(n>1?'en':'')+' noch eintragen'):'';
           const overLines=(s,skip,en)=>(s&&s.over||[]).filter(o=>!(skip||[]).some(x=>x[0]===o[0])).slice(0,3).map(o=>'⚠️ '+o[0]+(en?' budget blown (+':'-Budget überschritten (+')+eur(o[1])+')');
 
           // ---- Morgens: Kassensturz für alle ----
@@ -57,6 +63,7 @@ jobs:
               else if(lv==='tight'){T=en?'😰 '+eur(a)+' left for '+days(left,en):'😰 Noch '+eur(a)+' für '+days(left,en);B=en?'Only '+eur(pd)+' per day – it’s getting tight! Better push bigger purchases to next month.':'Nur '+eur(pd)+' pro Tag – wird knapp! Größere Käufe lieber auf nächsten Monat schieben.'}
               else{T=en?'🐼 '+eur(a)+' left for '+days(left,en):'🐼 Noch '+eur(a)+' für '+days(left,en);B=(en?'That’s '+eur(pd)+' per day. ':'Das sind '+eur(pd)+' pro Tag. ')+pick(en?['All good 💚','You’re doing great! 🎉','Keep it up, Kiko is proud 🐼']:['Alles im grünen Bereich 💚','Läuft bei euch! 🎉','Weiter so, Kiko ist stolz 🐼'])}
               const ov=overLines(st,null,en);if(ov.length)B+='\n'+ov.join('\n');
+              B+=payLine(openFor(s),en);
               await send(s,T,B)}})();
           }else{
 
@@ -72,8 +79,13 @@ jobs:
           const neu=[...(cur.expenses||[]).map(x=>({...x,t:'out'})),...(cur.incomes||[]).map(x=>({...x,t:'in'}))].filter(x=>!x.deleted&&!seen.has(x.id));
           // 2) frisch als „zurückgezahlt“ markierte Teilbeträge
           const paid=(cur.expenses||[]).filter(x=>!x.deleted&&x.split&&x.split.settled&&!(oldExp.get(x.id)?.split?.settled));
-          if(!neu.length&&!paid.length){console.log('Nichts Neues');process.exit(0)}
+          const neuInbox=fs.readFileSync('neu_inbox.txt','utf8').split('\n').filter(x=>/\.json$/i.test(x)).map(f=>({f,who:rd(f).who||'',t:(f.match(/\/\d{8}-(\d\d)(\d\d)/)||[])}));
+          if(!neu.length&&!paid.length&&!neuInbox.length){console.log('Nichts Neues');process.exit(0)}
           (async()=>{
+            // 0) Apple Pay: nur an die Person, die bezahlt hat – Erinnerung zum Eintragen
+            for(const s of subs){const mine=neuInbox.filter(x=>!x.who||x.who===s.who);if(!mine.length)continue;const en=s.lang==='en',n=openFor(s),x=mine[mine.length-1],tm=x.t[1]?x.t[1]+':'+x.t[2]:'';
+              await send(s,en?'💳 Paid with Apple Pay'+(tm?' at '+tm:''):'💳 Mit Apple Pay bezahlt'+(tm?' ('+tm+' Uhr)':''),
+                (en?'Tap here and enter the amount in Kiko.':'Tipp hier und trag den Betrag in Kiko ein.')+(n>1?(en?'\n'+n+' payments are open.':'\nOffen sind jetzt '+n+' Zahlungen.'):''))}
             const by={};for(const x of neu){const w=x.who||'Jemand';(by[w]=by[w]||[]).push(x)}
             for(const[who,list]of Object.entries(by)){
               const one=list.length===1,inc=one&&list[0].t==='in';
