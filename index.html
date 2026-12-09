@@ -873,7 +873,8 @@ function vList(){
 function vFix(){
   const L=live(data.recurring);const m=curMonth;
   const out=L.filter(r=>r.kind!=='in'),ins=L.filter(r=>r.kind==='in');
-  const active=r=>mi(r.start.slice(0,7))<=mi(m)&&(!r.end||mi(r.end)>=mi(m));
+  // läuft im gewählten Monat? Monatlich: ab Start. Seltenere Kosten: schon vorher, solange dafür Rücklage gebildet wird (wie in calc). Einmalig: bis zum Fälligkeitsmonat.
+  const active=r=>{const n=ivN(r),st=mi(r.start.slice(0,7)),t=mi(m);if(r.end&&t>mi(r.end))return false;if(n===1)return st<=t;if(n===0)return t<=st;return reserveActive(r,m)};
   const perM=out.filter(active).reduce((s,r)=>{const n=ivN(r);return s+(n?r.amount/n:0)},0);
   const monthly=out.filter(r=>active(r)&&r.interval==='monthly').reduce((s,r)=>s+r.amount,0);
   let h=`<section class="card"><h2>Fixkosten im ${monthName(m)}</h2><div style="font-size:30px;font-weight:700">${eur(perM)}</div><div class="sub">davon ${eur(monthly)} monatlich + ${eur(perM-monthly)} Rücklage für seltenere Kosten</div><div style="margin-top:12px"><button class="btn" data-act="addRec">+ Fixkosten oder feste Einnahme</button></div></section>`;
