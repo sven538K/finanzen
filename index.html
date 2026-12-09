@@ -680,7 +680,7 @@ const I18N_RULES=[
 [/^Ø (\d+) Käufe unter 15 € pro Monat – zusammen ca\. (.+)\.$/,'Avg. $1 purchases under €15 per month – about $2 in total.'],
 [/^(.+) ist der größte Posten$/,(m,a)=>trCat(a)+' is the biggest item'],[/^(\d+) % eurer variablen Ausgaben – hier lohnt sich Sparen am meisten\.$/,'$1 % of your variable spending – saving here pays off most.'],
 [/^Ohne (.+) – hat keine feste Rate\.$/,'Without $1 – no fixed payment.'],[/^Seit (.+) schon (.+) weniger 👍$/,'Already $2 less since $1 👍'],
-[/^💳 (\d+) Zahlungen eintragen$/,'💳 $1 payments to enter'],[/^Zahlung um (\d\d:\d\d)$/,'Payment at $1'],[/^(.+) ist schon (.+) drüber! 🙈$/,'$1 is already $2 over budget! 🙈'],[/^Psst… (.+) hat das Budget um (.+) gesprengt\. Kiko hat's gesehen! 👀$/,'Psst… $1 blew its budget by $2. Kiko saw that! 👀'],
+[/^Fixkosten im (.+)$/,'Fixed costs in $1'],[/^💳 (\d+) Zahlungen eintragen$/,'💳 $1 payments to enter'],[/^Zahlung um (\d\d:\d\d)$/,'Payment at $1'],[/^(.+) ist schon (.+) drüber! 🙈$/,'$1 is already $2 over budget! 🙈'],[/^Psst… (.+) hat das Budget um (.+) gesprengt\. Kiko hat's gesehen! 👀$/,'Psst… $1 blew its budget by $2. Kiko saw that! 👀'],
 [/^Das Geld ist echt weg \(wahrscheinlich im Dispo\)\. Kiko zieht es deshalb vom (\S+) ab, damit die Zahlen ehrlich bleiben\.$/,'That money is really gone (probably into the overdraft). So Kiko takes it off $1 to keep the numbers honest.'],
 [/ · Rate deckt Zinsen nicht/,' · payment doesn’t cover interest'],
 [/^vierteljährlich, jährlich … · diesen Monat fällig: (.+)$/,'quarterly, yearly … · due this month: $1'],
@@ -871,12 +871,12 @@ function vList(){
   return h+'</section>'}
 
 function vFix(){
-  const L=live(data.recurring);const m=todayYM();
+  const L=live(data.recurring);const m=curMonth;
   const out=L.filter(r=>r.kind!=='in'),ins=L.filter(r=>r.kind==='in');
-  const active=r=>!r.end||mi(r.end)>=mi(m);
+  const active=r=>mi(r.start.slice(0,7))<=mi(m)&&(!r.end||mi(r.end)>=mi(m));
   const perM=out.filter(active).reduce((s,r)=>{const n=ivN(r);return s+(n?r.amount/n:0)},0);
   const monthly=out.filter(r=>active(r)&&r.interval==='monthly').reduce((s,r)=>s+r.amount,0);
-  let h=`<section class="card"><h2>Pro Monat umgerechnet</h2><div style="font-size:30px;font-weight:700">${eur(perM)}</div><div class="sub">davon ${eur(monthly)} monatlich + ${eur(perM-monthly)} Rücklage für seltenere Kosten</div><div style="margin-top:12px"><button class="btn" data-act="addRec">+ Fixkosten oder feste Einnahme</button></div></section>`;
+  let h=`<section class="card"><h2>Fixkosten im ${monthName(m)}</h2><div style="font-size:30px;font-weight:700">${eur(perM)}</div><div class="sub">davon ${eur(monthly)} monatlich + ${eur(perM-monthly)} Rücklage für seltenere Kosten</div><div style="margin-top:12px"><button class="btn" data-act="addRec">+ Fixkosten oder feste Einnahme</button></div></section>`;
   h+=`<section class="card" style="padding:12px 14px"><div class="two" style="margin:0"><label class="f" style="margin:0">Sortieren<select id="fSort">${[['due','nächste Abbuchung'],['amount','Betrag'],['name','Name A–Z'],['person','Person']].map(([k,l])=>`<option value="${k}" ${k===fixSort?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="f" style="margin:0">Gruppieren<select id="fGroup">${[['interval','nach Rhythmus'],['person','nach Person'],['cat','nach Kategorie'],['none','keine Gruppen']].map(([k,l])=>`<option value="${k}" ${k===fixGroup?'selected':''}>${l}</option>`).join('')}</select></label></div></section>`;
   const perMonth=r=>{const n=ivN(r);return n?r.amount/n:r.amount};
