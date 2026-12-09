@@ -3,11 +3,13 @@ on:
   push:
     paths: ['data.json', 'inbox/**']
   schedule:
-    # Kassensturz gegen 8 Uhr deutscher Zeit. GitHub rechnet in UTC und ist oft ein paar Minuten zu spät,
-    # darum zwei Zeiten (Winter/Sommer) kurz vor 8 – das Skript nimmt nur die passende.
-    - cron: '45 5 * * *'
-    - cron: '45 6 * * *'
+    # Stündlich (tagsüber, UTC) nachsehen, ob für jemanden der Kassensturz fällig ist.
+    # GitHub startet geplante Läufe oft verspätet – darum merkt sich das Skript in .kiko/daily.json,
+    # wer heute schon etwas bekommen hat, und holt Verpasstes beim nächsten Lauf nach.
+    - cron: '7 4-21 * * *'
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   senden:
     runs-on: ubuntu-latest
@@ -51,20 +53,31 @@ jobs:
 
           // ---- Morgens: Kassensturz für alle ----
           if(process.env.EVENT!=='push'){
-            if(process.env.EVENT==='schedule'){
-              const off=Math.round((new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Berlin'}))-new Date(new Date().toLocaleString('en-US',{timeZone:'UTC'})))/36e5);
-              const h=+(process.env.SCHEDULE||'').split(' ')[1];
-              if(h!==7-off){console.log('Falsche Zeitzone für diesen Lauf, überspringe');process.exit(0)}}
-            (async()=>{for(const s of subs){if(s.daily===false)continue;const en=s.lang==='en';let T,B;
+            // Wann ist der Kassensturz für diese Person heute dran? (Minuten nach Mitternacht, deutsche Zeit)
+            const today=P.year+'-'+P.month+'-'+P.day;
+            const H=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+            const nowMin=+H.hour*60+(+H.minute);
+            const hash=t=>{let h=2166136261;for(const c of t){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+            // zufällig: jeden Tag anders, aber immer zwischen 7:00 und 21:00 (spätestens beim Lauf vor 22 Uhr verschickt)
+            const target=s=>s.dailyMode==='random'?7*60+hash(s.id+today)%(14*60):(Number.isInteger(+s.dailyHour)&&s.dailyHour!==''&&s.dailyHour!=null?+s.dailyHour:8)*60;
+            const stateFile='.kiko/daily.json';let state={};try{state=JSON.parse(fs.readFileSync(stateFile,'utf8'))}catch(e){}
+            const manual=process.env.EVENT==='workflow_dispatch';let changed=false;
+            (async()=>{for(const s of subs){if(s.daily===false)continue;
+              if(!manual){if(state[s.id]===today)continue;const t=target(s);
+                if(nowMin<t)continue;
+                if(nowMin>=22*60&&t<22*60)continue; // nachts nichts nachholen
+                state[s.id]=today;changed=true}
+              const en=s.lang==='en';let T,B;
               const a=st&&st.avail,pd=st&&st.avail/left,lv=level(st);
-              if(!st){T=en?'🐼 Good morning!':'🐼 Guten Morgen!';B=en?'Kiko has no numbers for '+monat(en)+' yet. Open the app for a second and he’ll do the math.':'Kiko hat noch keine Zahlen für '+monat(en)+'. Öffnet kurz die App, dann rechnet er.'}
+              if(!st){T=en?'🐼 Hey!':'🐼 Hey!';B=en?'Kiko has no numbers for '+monat(en)+' yet. Open the app for a second and he’ll do the math.':'Kiko hat noch keine Zahlen für '+monat(en)+'. Öffnet kurz die App, dann rechnet er.'}
               else if(!st.hasSal){T=en?'🐼 Salary for '+monat(en)+' is missing':'🐼 Gehalt für '+monat(en)+' fehlt noch';B=en?'Add it in the app (+ → Income → Salary), then Kiko can tell you what’s left.':'Tragt es in der App ein (+ → Einnahme → Gehalt), dann sagt Kiko euch, was noch drin ist.'}
               else if(lv==='minus'){T=en?'😤 '+eur(-a)+' in the red':'😤 '+eur(-a)+' im Minus';B=en?days(left,en)+' left in '+monat(en)+'. Please only buy what’s really necessary!':'Noch '+days(left,en)+' im '+monat(en)+'. Bitte nur noch das Allernötigste kaufen!'}
               else if(lv==='tight'){T=en?'😰 '+eur(a)+' left for '+days(left,en):'😰 Noch '+eur(a)+' für '+days(left,en);B=en?'Only '+eur(pd)+' per day – it’s getting tight! Better push bigger purchases to next month.':'Nur '+eur(pd)+' pro Tag – wird knapp! Größere Käufe lieber auf nächsten Monat schieben.'}
               else{T=en?'🐼 '+eur(a)+' left for '+days(left,en):'🐼 Noch '+eur(a)+' für '+days(left,en);B=(en?'That’s '+eur(pd)+' per day. ':'Das sind '+eur(pd)+' pro Tag. ')+pick(en?['All good 💚','You’re doing great! 🎉','Keep it up, Kiko is proud 🐼']:['Alles im grünen Bereich 💚','Läuft bei euch! 🎉','Weiter so, Kiko ist stolz 🐼'])}
               const ov=overLines(st,null,en);if(ov.length)B+='\n'+ov.join('\n');
               B+=payLine(openFor(s),en);
-              await send(s,T,B)}})();
+              await send(s,T,B)}
+              if(changed){fs.mkdirSync('.kiko',{recursive:true});fs.writeFileSync(stateFile,JSON.stringify(state,null,1))}})();
           }else{
 
           // ---- Bei neuen Buchungen: an die andere Person, mit aktuellem Stand ----
@@ -101,3 +114,13 @@ jobs:
           })();
           }
           JS
+      - name: Merken, wer heute schon den Kassensturz bekommen hat
+        if: github.event_name == 'schedule'
+        run: |
+          if [ -n "$(git status --porcelain .kiko)" ]; then
+            git config user.name "kiko-bot"
+            git config user.email "kiko-bot@users.noreply.github.com"
+            git add .kiko/daily.json
+            git commit -q -m "Kassensturz verschickt"
+            for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep 5; done
+          fi
