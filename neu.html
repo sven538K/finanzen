@@ -17,7 +17,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button{-webkit-user-select:none;user-select:none}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
-body{padding:env(safe-area-inset-top) 0 calc(88px + env(safe-area-inset-bottom))}
+html{height:100%;overflow:hidden}body{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:env(safe-area-inset-top) 0 calc(88px + env(safe-area-inset-bottom))}
 body.quick{padding-bottom:env(safe-area-inset-bottom)}
 button,input,select,textarea{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 14px 6px}
@@ -1249,6 +1249,7 @@ ACT.setMe=d=>{cfg.me=d.p;saveCfg();closeSheet();toast('Hallo '+d.p+'!');render()
 (function init(){document.documentElement.lang=cfg.lang||'de';
   // Normale iPhones (nicht iPhone Duo / iPad) nur im Hochformat: screen-Maße ändern sich beim Drehen nicht
   if(Math.min(screen.width,screen.height)<=440&&matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('phone');
+  const fixVV=()=>{if(window.scrollY||window.scrollX)window.scrollTo(0,0)};window.addEventListener('scroll',fixVV);document.addEventListener('focusout',()=>setTimeout(fixVV,50));if(window.visualViewport)visualViewport.addEventListener('resize',()=>setTimeout(fixVV,50));
   $('#rotKiko').innerHTML=moniSVG('worried',96);trNode(document.body);
   const h=location.hash;
   if(h.startsWith('#setup=')){const code=decodeURIComponent(h.slice(7)),j=readCode(code);history.replaceState(null,'',location.pathname+location.search);
